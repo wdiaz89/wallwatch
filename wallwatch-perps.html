@@ -1,0 +1,3352 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Wallwatch</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: two views in one file.
+   Simple view (default): one calm column, phone-first: price, buyer/seller bar, nearest big orders, plain-English feed.
+   Pro view (.pro on root): dark trading terminal, liquidity heatmap + ladder left, alert tape right, rules drawer on top. */
+:root{
+  --bg:#f5f7fa;
+  --panel:#ffffff;
+  --raise:#eef1f6;
+  --line:#dce2eb;
+  --fg:#17202c;
+  --muted:#5b6778;
+  --bid:#1c9a66;
+  --ask:#d4443c;
+  --accent:#3b58d6;
+  --warn:#a86f12;
+  --crit:#c42f2f;
+  --ui:"IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif;
+  --easy:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --num:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+  --display:"Bricolage Grotesque","IBM Plex Sans",system-ui,sans-serif;
+  --tintBull:#e6f4ec; --tintBear:#fbeceb; --glass:rgba(255,255,255,.62); --hairline:rgba(21,28,38,.08);
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not(.pro){
+    --bg:#10151c; --panel:#171e28; --raise:#1f2835; --line:#2a3443; --fg:#e6ebf2; --muted:#8f9bae;
+    --bid:#3fcf8f; --ask:#f2675f; --accent:#90a3ff; --warn:#e3b341; --crit:#ff6e6e;
+    --tintBull:#15291f; --tintBear:#2c1819; --glass:rgba(255,255,255,.05); --hairline:rgba(255,255,255,.08);
+    color-scheme:dark;
+  }
+}
+:root.pro{
+  --bg:#0c1118; --panel:#121923; --raise:#1a2330; --line:#243042; --fg:#e2e8f1; --muted:#8391a7;
+  --bid:#47b9a7; --ask:#e2895e; --accent:#a9b5ff; --warn:#e3c15a; --crit:#ff6e6e;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 var(--ui)}
+:root:not(.pro) body{font-family:var(--easy)}
+
+/* ---------- simple view ---------- */
+.easy{max-width:720px;width:100%;margin:0 auto;display:grid;gap:26px}
+:root:not(.pro) .wrap{max-width:760px;gap:20px;padding-block:18px 36px}
+.hero{border-radius:22px;padding:24px 26px 20px;display:grid;gap:14px;background:var(--raise);transition:background-color 1.2s ease;min-width:0}
+.hero[data-tone="bull"]{background:var(--tintBull)}
+.hero[data-tone="bear"]{background:var(--tintBear)}
+.eyebrow{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;font-size:14px;color:var(--muted)}
+.ecoin{font-weight:600;color:var(--fg)}
+.eprice{font:500 15px var(--num);color:var(--fg);font-variant-numeric:tabular-nums}
+.live{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
+.stitle{margin:0;font:600 clamp(28px,6vw,40px)/1.08 var(--display);letter-spacing:-.025em;text-wrap:balance;max-width:20ch}
+.chips{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chip2{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;border-radius:999px;padding:4px 11px;background:var(--muted);color:var(--panel)}
+[data-tone="bull"] .chip2{background:var(--bid)} [data-tone="bear"] .chip2{background:var(--ask)}
+.locs{display:contents}
+.hseg{display:flex;gap:2px;background:var(--glass);border:1px solid var(--hairline);border-radius:999px;padding:3px;width:max-content;max-width:100%;overflow-x:auto}
+.hseg button{border:0;background:transparent;color:var(--muted);font:500 13px var(--easy);padding:5px 13px;border-radius:999px;cursor:pointer;white-space:nowrap}
+.hseg button[aria-pressed="true"]{background:var(--panel);color:var(--fg);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.hzwrap{display:grid;gap:14px;min-width:0}
+.hznote{margin:0;font-size:12.5px;color:var(--muted)}
+.locs span{font-size:13px;background:var(--glass);border-radius:999px;padding:4px 12px}
+.sbody{margin:0;font-size:17px;line-height:1.55;max-width:60ch}
+.sparkbox{position:relative;height:150px;border-radius:14px;background:var(--glass);overflow:hidden}
+#e-spark,#hz-spark{display:block;width:100%;height:150px}
+.sparklbl{position:absolute;right:12px;bottom:8px;font-size:11px;color:var(--muted)}
+.herofoot{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.fast{margin:0;display:inline-flex;align-items:center;gap:8px;font-size:14px;background:var(--glass);border-radius:999px;padding:7px 14px}
+.fast b{font-weight:600}
+.fast .arr{font-weight:700;width:12px;text-align:center}
+.fast[data-dir="1"] .arr{color:var(--bid)} .fast[data-dir="-1"] .arr{color:var(--ask)} .fast[data-dir="0"] .arr{color:var(--muted)}
+.linkbtn{background:transparent;border:0;color:var(--accent);font:500 14px var(--easy);padding:10px 4px;cursor:pointer;justify-self:start}
+.linkbtn:hover{text-decoration:underline}
+.slong{margin:0;font-size:14px;padding:10px 14px;border-radius:12px;background:var(--glass)}
+.slong[data-tone="bull"] b{color:var(--bid)} .slong[data-tone="bear"] b{color:var(--ask)}
+.details{display:grid;gap:18px;padding-top:14px;border-top:1px solid var(--hairline)}
+.dsec{display:grid;gap:10px}
+.dsec h3{margin:0;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.story{display:grid;grid-template-columns:5.6em 14px minmax(0,1fr);row-gap:12px;column-gap:8px;align-items:start}
+.story .when{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.story .pip{width:10px;height:10px;border-radius:50%;margin-top:4px;background:var(--muted);box-sizing:border-box}
+.story .pip.bull{background:var(--bid)} .story .pip.bear{background:var(--ask)}
+.story .pip.hollow.bull{background:transparent;border:2.5px solid var(--bid)} .story .pip.hollow.bear{background:transparent;border:2.5px solid var(--ask)}
+.story .what{font-size:14px}
+.checks{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px 16px}
+.checks li{display:flex;gap:8px;font-size:14px;align-items:flex-start}
+.checks .ic{font-weight:700;width:14px;flex:none;text-align:center}
+.checks .ok .ic{color:var(--bid)} .checks .no{color:var(--muted)}
+.ladder{display:grid;grid-template-columns:auto minmax(0,1fr);border-radius:12px;overflow:hidden;background:var(--glass)}
+.ladder>span{padding:9px 12px;border-bottom:1px solid var(--hairline);font-size:14px}
+.ladder>span:nth-last-child(-n+2){border-bottom:0}
+.ladder .lp{font:500 14px var(--num);font-variant-numeric:tabular-nums}
+.ladder .lp.bull{color:var(--bid)} .ladder .lp.bear{color:var(--ask)}
+.ladder .now{background:var(--glass)} .ladder .lt.now{color:var(--muted)}
+.ladder b{font-weight:600}
+
+.duo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;padding:0 4px}
+@media (max-width:620px){.duo{grid-template-columns:minmax(0,1fr)}}
+.block{display:grid;gap:12px;align-content:start;min-width:0}
+.block h2{margin:0;font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.easy>.block{padding:0 4px}
+.small{font-size:13px;color:var(--muted);margin:0;line-height:1.5}
+.olad{position:relative;height:252px}
+.olad .track{position:absolute;left:11px;top:8px;bottom:8px;width:3px;border-radius:2px;background:linear-gradient(var(--ask) 0 50%,var(--bid) 50% 100%);opacity:.28}
+.olad .row{position:absolute;left:0;right:0;padding-left:36px;display:grid;gap:1px;transition:top .8s ease}
+.olad .mark{position:absolute;left:4px;top:4px;width:17px;height:17px;border-radius:50%;border:3px solid var(--bg);box-sizing:border-box;background:var(--fg)}
+.olad .row.sell .mark{background:var(--ask)} .olad .row.buy .mark{background:var(--bid)}
+.olad .lbl{font-size:12px;color:var(--muted)}
+.olad .px{font:500 16px var(--num);font-variant-numeric:tabular-nums}
+.olad .meta{font-size:12px;color:var(--muted)}
+.meterlabels{display:flex;justify-content:space-between;font-weight:600;font-size:14px}
+.meterlabels .b{color:var(--bid)} .meterlabels .s{color:var(--ask)}
+.bar{display:flex;gap:3px;height:10px}
+.bar span{display:block;height:100%;border-radius:6px;transition:width .8s cubic-bezier(.3,1.4,.5,1)}
+.bar .b{background:var(--bid)} .bar .s{background:var(--ask)}
+
+.efeed{list-style:none;margin:0;padding:0;display:grid}
+.efeed li{display:grid;grid-template-columns:72px 12px minmax(0,1fr);gap:2px 12px;align-items:baseline;padding:12px 0;border-top:1px solid var(--line)}
+.efeed time{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.efeed .pip{width:9px;height:9px;border-radius:50%;background:var(--muted)}
+.efeed li.important .pip{background:var(--fg)}
+.efeed li.bull .pip{background:var(--bid)} .efeed li.bear .pip{background:var(--ask)}
+.efeed .t{font-size:15px}
+.efeed .d{grid-column:3;font-size:14px;color:var(--muted);line-height:1.5}
+.efeed li.new{animation:flash 1.4s ease-out}
+.efoot{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted);padding:0 4px}
+.qbtn{flex:none;width:28px;height:28px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--muted);font:600 13px var(--easy);cursor:pointer}
+.explain{display:grid;gap:8px;font-size:14px;line-height:1.55;max-width:62ch;padding:0 4px}
+.explain p{margin:0}
+
+/* simple-view header: coin pills with live read dots, everything else behind the gear */
+:root:not(.pro) .brand{font:700 22px var(--display);letter-spacing:-.02em}
+:root:not(.pro) header.top{flex-wrap:nowrap;gap:10px}
+@media (max-width:480px){
+  :root:not(.pro) header.top{gap:4px}
+  :root:not(.pro) .brand{font-size:16px}
+  :root:not(.pro) #symSeg{gap:2px;padding:3px}
+  :root:not(.pro) #symSeg button{padding:6px 7px;font-size:13px;gap:5px}
+  .gear{width:38px;height:38px}
+  .hero{padding:20px 18px 16px;border-radius:18px}
+}
+:root:not(.pro) #symSeg{border:0;border-radius:999px;background:var(--raise);padding:4px;gap:4px}
+:root:not(.pro) #symSeg button{border:0;border-radius:999px;padding:8px 14px;font:600 14px var(--easy);display:inline-flex;align-items:center;gap:7px}
+:root:not(.pro) #symSeg button[aria-pressed="true"]{background:var(--panel);color:var(--fg);box-shadow:0 1px 2px rgba(21,28,38,.08)}
+.cdot{display:none;width:7px;height:7px;border-radius:50%;background:var(--muted);opacity:.6}
+:root:not(.pro) .cdot{display:inline-block}
+.cdot[data-tone="bull"]{background:var(--bid);opacity:1} .cdot[data-tone="bear"]{background:var(--ask);opacity:1}
+.gearwrap{position:relative}
+.gear{width:44px;height:44px;border-radius:50%;border:0;background:transparent;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--muted)}
+.gear:hover{background:var(--raise)}
+.gearmenu{position:absolute;right:0;top:48px;z-index:5;min-width:220px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:6px;display:grid;box-shadow:0 8px 24px rgba(21,28,38,.12)}
+.gearmenu button{text-align:left;background:transparent;border:0;border-radius:10px;padding:10px 12px;font:500 14px var(--easy);color:var(--fg);cursor:pointer}
+.gearmenu button:hover{background:var(--raise)}
+.sdot{width:10px;height:10px;border-radius:50%;background:var(--muted);flex:none}
+[data-tone="bull"]>.sdot{background:var(--bid)} [data-tone="bear"]>.sdot{background:var(--ask)}
+.pstate{display:inline-flex;align-items:center;gap:8px;margin-left:auto;font-size:13px;min-width:0;max-width:100%;cursor:help}
+.pstate .ptext{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.pstate .plong{font-size:12px;color:var(--muted);white-space:nowrap}
+.wrap{grid-template-columns:minmax(0,1fr);padding-block:14px 28px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));max-width:1640px;margin:0 auto;display:grid;gap:12px}
+header.top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
+.brand{display:flex;align-items:baseline;gap:10px;font-weight:600;font-size:19px;letter-spacing:.01em}
+.brand small{font-weight:500;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{background:transparent;color:var(--muted);border:0;border-right:1px solid var(--line);padding:6px 13px;font:500 13px var(--num);cursor:pointer}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed="true"]{background:var(--raise);color:var(--fg)}
+.chip{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:999px;padding:4px 11px;font:500 12px var(--ui);color:var(--fg);background:transparent;cursor:pointer}
+.chip[aria-pressed="false"]{color:var(--muted);opacity:.7}
+.vchips{display:inline-flex;flex-wrap:wrap;gap:6px}
+.chip .st{color:var(--muted);font-weight:400}
+.dot{width:7px;height:7px;border-radius:50%;background:#3a4558;flex:none}
+.dot.live{background:var(--bid)}
+.dot.connecting,.dot.reconnecting{background:var(--warn)}
+.dot.error,.dot.stale{background:var(--crit)}
+.spacer{flex:1}
+.btn{background:var(--raise);border:1px solid var(--line);color:var(--fg);border-radius:6px;padding:6px 12px;font:500 13px var(--ui);cursor:pointer}
+.btn:hover{border-color:#34435a}
+.btn[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
+.btn.ghost{background:transparent}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:0;background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.stat{background:var(--panel);padding:8px 12px;display:grid;gap:2px;min-width:0;box-shadow:1px 0 0 var(--line),0 1px 0 var(--line)}
+.stat .k{font-size:11px;text-transform:uppercase;letter-spacing:.09em;color:var(--muted)}
+.stat .v{font:500 16px var(--num);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stat .v.bid{color:var(--bid)} .stat .v.ask{color:var(--ask)}
+.stat.lead{grid-column:span 2}
+.stat.oi{grid-column:1/-1;display:flex;align-items:baseline;gap:4px 14px;flex-wrap:wrap}
+.stat.oi .sub{white-space:normal}
+.leadrow{display:flex;align-items:center;gap:10px;min-width:0}
+.leadbar{flex:1;display:flex;height:8px;border-radius:4px;overflow:hidden;background:var(--raise);min-width:60px}
+.leadbar .sp{background:var(--accent);transition:width .6s ease} .leadbar .pp{background:var(--warn);transition:width .6s ease}
+.stat .sub{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stat .v.spot{color:var(--accent)} .stat .v.perp{color:var(--warn)}
+.vlabel{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.09em;align-self:center;margin-right:2px}
+.leadline{margin:0;display:flex;align-items:flex-start;gap:9px;font-size:14px;line-height:1.5}
+.leadline .ldot{width:9px;height:9px;border-radius:50%;margin-top:6px;flex:none;background:var(--muted)}
+.leadline[data-k="spot"] .ldot{background:var(--accent)}
+.leadline[data-k="perp"] .ldot{background:var(--warn)}
+.leadline .s{color:var(--muted)}
+.leadline[data-k="bull"] .ldot{background:var(--bid)}
+.leadline[data-k="bear"] .ldot{background:var(--ask)}
+.imbrow{display:flex;align-items:center;gap:10px}
+#spark{width:110px;height:26px;display:block}
+
+.main{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:12px;align-items:start}
+@media (max-width:1000px){.main{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;min-width:0}
+.heatbox{position:relative;padding:8px 8px 0}
+canvas#heat{display:block;width:100%;height:clamp(340px,64vh,800px);cursor:crosshair}
+.charttools{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 12px 0}
+.keybtn{padding:3px 10px;font-size:12px}
+.charttools .seg button{padding:4px 10px;font-size:12px}
+.mk{display:inline-block;width:14px;margin-right:4px;text-align:center;font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;padding:8px 12px 12px;color:var(--muted);font-size:12px}
+.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.tip{position:absolute;pointer-events:none;background:var(--raise);border:1px solid var(--line);border-radius:6px;padding:6px 9px;font:12px/1.5 var(--num);white-space:nowrap;z-index:2}
+
+.feedhead{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}
+.feedhead h2{margin:0;font-size:12px;letter-spacing:.1em;text-transform:uppercase;font-weight:600}
+.count{font:12px var(--num);color:var(--muted)}
+.feed{list-style:none;margin:0;padding:0;max-height:calc(64vh + 44px);overflow:auto}
+.feed li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:1px 10px;padding:9px 12px 10px 10px;border-bottom:1px solid var(--line);border-left:3px solid var(--line)}
+.feed li.warn{border-left-color:var(--warn)}
+.feed li.crit{border-left-color:var(--crit)}
+.feed li.new{animation:flash 1.4s ease-out}
+@keyframes flash{from{background:var(--raise)}to{background:transparent}}
+.feed time{font:12px var(--num);color:var(--muted);grid-row:span 2;padding-top:1px}
+.feed .t{font-weight:600}
+.feed .d{color:var(--muted);font-size:13px;grid-column:2}
+.empty{padding:14px 12px;color:var(--muted);font-size:13px;display:grid;gap:6px}
+.empty b{color:var(--fg);font-weight:500}
+
+.rules{padding:14px 14px 16px;display:grid;gap:14px}
+.rules h3{margin:0;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px 14px}
+.field{display:grid;gap:4px;min-width:0}
+.field label{font-size:12px;color:var(--muted)}
+.field input,.field select{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:13px var(--num);width:100%;min-width:0}
+.field .hint{font-size:11px;color:var(--muted)}
+.toggles{display:flex;flex-wrap:wrap;gap:8px}
+.toggles label{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:12px;cursor:pointer}
+.toggles input{accent-color:var(--accent)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.note{font-size:12px;color:var(--muted)}
+footer{color:var(--muted);font-size:12px}
+@media (prefers-reduced-motion:reduce){.feed li.new{animation:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">Wallwatch <small class="pro-only">spot order books · perp flow</small></div>
+    <div class="seg" role="group" aria-label="Coin" id="symSeg">
+      <button type="button" data-sym="BTC"><span class="cdot" id="cd-BTC"></span>BTC</button>
+      <button type="button" data-sym="ETH"><span class="cdot" id="cd-ETH"></span>ETH</button>
+      <button type="button" data-sym="SOL"><span class="cdot" id="cd-SOL"></span>SOL</button>
+    </div>
+    <span class="vchips pro-only" id="venueChips"><span class="vlabel">Spot</span></span>
+    <span class="vchips pro-only" id="perpChips"><span class="vlabel">Perps</span></span>
+    <span class="spacer"></span>
+    <button type="button" class="btn pro-only" id="soundBtn" aria-pressed="false">Sound off</button>
+    <button type="button" class="btn pro-only" id="notifyBtn" aria-pressed="false">Desktop alerts off</button>
+    <button type="button" class="btn pro-only" id="rulesBtn" aria-expanded="false" aria-controls="rules">Alert rules</button>
+    <button type="button" class="btn ghost pro-only" id="modeBtn" aria-pressed="false">Simple view</button>
+    <div class="gearwrap easy-only">
+      <button type="button" class="gear" id="gearBtn" aria-label="Settings" aria-expanded="false" aria-controls="gearMenu">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+      </button>
+      <div class="gearmenu" id="gearMenu" hidden>
+        <button type="button" id="m-sound">Turn sound on</button>
+        <button type="button" id="m-notify">Turn desktop alerts on</button>
+        <button type="button" id="m-mode">Switch to Pro view</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="easy easy-only" aria-label="Simple view">
+    <section class="hero" id="e-state" data-tone="neutral" aria-live="polite">
+      <div class="eyebrow">
+        <span class="ecoin" id="e-coin">ETH</span>
+        <span class="eprice" id="e-price">–</span>
+        <span class="live"><span class="dot" id="e-dot"></span><span id="e-live">Connecting</span></span>
+      </div>
+      <div class="hseg" role="group" aria-label="Time frame" id="horizonSeg">
+        <button type="button" data-h="now">Now</button>
+        <button type="button" data-h="1h">1 hour</button>
+        <button type="button" data-h="4h">4 hours</button>
+        <button type="button" data-h="day">Today</button>
+      </div>
+      <div class="hzwrap" id="e-now">
+      <h1 class="stitle" id="e-stitle">Reading the order books…</h1>
+      <div class="chips"><span class="chip2" id="e-schip" hidden></span><span class="locs" id="e-sloc" hidden></span></div>
+      <p class="sbody" id="e-sbody">Compares how hard buyers and sellers are pushing with how far price actually moves.</p>
+      <div class="sparkbox"><canvas id="e-spark" role="img" aria-label="Price over the last 30 minutes with key levels"></canvas><span class="sparklbl" id="e-sparklbl">Last 30 min</span></div>
+      <div class="herofoot">
+        <p class="fast" id="e-sfast" hidden><span class="arr" id="e-sarr" aria-hidden="true"></span><span><b>Last minute</b> · <span id="e-sfastt"></span></span></p>
+        <button type="button" class="linkbtn" id="e-sdetbtn" aria-expanded="false" aria-controls="e-sdetails" hidden>Show details</button>
+      </div>
+      <p class="slong" id="e-slong" hidden><b></b><span></span></p>
+      <p class="leadline" id="e-lead" data-k="" hidden><span class="ldot" aria-hidden="true"></span><span><b id="e-leadt"></b> <span class="s" id="e-leads"></span></span></p>
+      <p class="leadline" id="e-oi" data-k="" hidden><span class="ldot" aria-hidden="true"></span><span><b id="e-oit"></b> <span class="s" id="e-ois"></span></span></p>
+      <div class="details" id="e-sdetails" hidden>
+        <div class="dsec"><h3>How it got here</h3><div class="story" id="e-story"></div></div>
+        <div class="dsec"><h3>Why it says <span id="e-why">strong</span></h3><ul class="checks" id="e-checks"></ul></div>
+        <div class="dsec"><h3>Levels to watch</h3><div class="ladder" id="e-levels"></div></div>
+      </div>
+      </div>
+      <div class="hzwrap" id="e-hz" hidden>
+        <h1 class="stitle" id="hz-title">Loading the bigger picture…</h1>
+        <div class="chips"><span class="locs" id="hz-chips" hidden></span></div>
+        <p class="sbody" id="hz-body"></p>
+        <div class="sparkbox"><canvas id="hz-spark" role="img" aria-label="Price over this time frame with key levels"></canvas><span class="sparklbl" id="hz-sparklbl"></span></div>
+        <div class="details" id="hz-details" hidden>
+          <div class="dsec"><h3>Why it says this</h3><ul class="checks" id="hz-checks"></ul></div>
+          <div class="dsec"><h3>Levels to watch</h3><div class="ladder" id="hz-levels"></div></div>
+        </div>
+        <p class="hznote" id="hz-note"></p>
+      </div>
+    </section>
+
+    <div class="duo">
+      <section class="block" aria-label="Big orders around the price">
+        <h2>Big orders around the price</h2>
+        <div class="olad" id="e-ladder"></div>
+        <p class="small" id="e-auto">A big order is one several times larger than the usual orders around it.</p>
+      </section>
+      <section class="block" aria-label="Waiting to trade near price">
+        <h2>Waiting to trade near price</h2>
+        <div class="meterlabels"><span class="b">Buyers <span id="e-bpct">–</span></span><span class="s"><span id="e-spct">–</span> Sellers</span></div>
+        <div class="bar" role="img" id="e-bar" aria-label="Buyers versus sellers"><span class="b" id="e-bbar" style="width:50%"></span><span class="s" id="e-sbar" style="width:50%"></span></div>
+        <p class="small" id="e-sentence">Reading the order books…</p>
+      </section>
+    </div>
+
+    <section class="block" aria-label="What just happened">
+      <h2>What just happened</h2>
+      <ul class="efeed" id="easyFeed"></ul>
+      <p class="small" id="easyEmpty">Quiet so far. A note appears here when a big order shows up, vanishes, or gets broken.</p>
+      <button type="button" class="linkbtn" id="e-more" hidden>Show more</button>
+    </section>
+
+    <div class="efoot">
+      <span>Describes what's happening now, not what happens next. Big orders can be cancelled at any time.</span>
+      <button type="button" class="qbtn" id="e-help" aria-expanded="false" aria-controls="e-explain" aria-label="How to read this">?</button>
+    </div>
+    <div class="explain" id="e-explain" hidden>
+      <p><b>The order book</b> is the list of people waiting to buy or sell at prices they chose. Buy orders sit below the current price, sell orders sit above it.</p>
+      <p><b>The headline</b> compares how hard buyers and sellers are pushing with how far price actually moves. Heavy selling that barely moves price means someone is absorbing it.</p>
+      <p><b>A big buyer</b> can act like a floor that slows a drop. <b>A big seller</b> can act like a ceiling that slows a rise. "Held 6 min" tells you how long it has stayed, and older orders are more believable.</p>
+      <p><b>Vanished</b> means the order was cancelled before price reached it, which is often a bluff. <b>Broken</b> means price traded right through it.</p>
+      <p><b>The coin dots</b> show a quick read of each coin's trades, so you can see when another coin gets interesting.</p>
+      <p>Data comes live from four exchanges: Kraken, Coinbase, Gemini and Bitfinex. It covers spot trading only.</p>
+    </div>
+  </main>
+
+  <section class="panel rules" id="rules" hidden>
+    <h3>Walls</h3>
+    <div class="grid">
+      <div class="field"><label for="f-wall">Wall size (<span class="symlbl">ETH</span>, both venues combined)</label><input id="f-wall" type="number" min="0" step="any"><span class="hint">Per price bucket of <span id="bucketlbl">$1</span>. <span id="autohint"></span></span><label class="note"><input type="checkbox" id="f-auto"> Size walls automatically</label></div>
+      <div class="field"><label for="f-band">Watch walls within ±%</label><input id="f-band" type="number" min="0.1" max="3" step="0.1"></div>
+      <div class="field"><label for="f-spoof">Pulls after this many seconds count as a real wall leaving</label><input id="f-spoof" type="number" min="3" step="1"><span class="hint">Faster pulls are flagged as flashes</span></div>
+      <div class="field"><label for="f-defend">Flag a wall as defended after (minutes)</label><input id="f-defend" type="number" min="1" step="1"></div>
+    </div>
+    <h3>Book pressure</h3>
+    <div class="grid">
+      <div class="field"><label for="f-imbband">Imbalance measured within ±%</label><input id="f-imbband" type="number" min="0.1" max="3" step="0.1"></div>
+      <div class="field"><label for="f-imb">Imbalance alert at (0.1 to 0.9)</label><input id="f-imb" type="number" min="0.05" max="0.95" step="0.05"><span class="hint">0.35 means one side holds about 2x the other</span></div>
+      <div class="field"><label for="f-drain">Liquidity drop alert at (% below 5-min median)</label><input id="f-drain" type="number" min="10" max="90" step="5"></div>
+    </div>
+    <h3>Chart</h3>
+    <div class="grid">
+      <div class="field"><label for="f-view">Visible price range ±%</label><input id="f-view" type="number" min="0.2" max="3" step="0.1"></div>
+      <div class="field"><label for="f-window">History shown</label><select id="f-window"><option value="300">5 minutes</option><option value="600">10 minutes</option><option value="900">15 minutes</option></select></div>
+    </div>
+    <h3>Alert types</h3>
+    <div class="toggles" id="typeToggles"></div>
+    <h3>Telegram</h3>
+    <div class="grid">
+      <div class="field"><label for="f-tgtoken">Bot token</label><input id="f-tgtoken" type="password" autocomplete="off" placeholder="123456:ABC..."></div>
+      <div class="field"><label for="f-tgchat">Chat ID</label><input id="f-tgchat" type="text" autocomplete="off" placeholder="-100..."></div>
+      <div class="field"><label for="f-tgmin">Send</label><select id="f-tgmin"><option value="crit">Critical only</option><option value="warn">Warning and critical</option><option value="info">Everything</option></select></div>
+    </div>
+    <div class="row">
+      <label class="note"><input type="checkbox" id="f-tgon"> Send alerts to Telegram</label>
+      <button type="button" class="btn ghost" id="testBtn">Send test alert</button>
+      <span class="note" id="tgStatus"></span>
+    </div>
+    <p class="note" style="margin:0">Settings and the bot token are saved in this browser only.</p>
+  </section>
+
+  <section class="stats pro-only" aria-label="Book summary">
+    <div class="stat"><span class="k">Mid</span><span class="v" id="s-mid">–</span></div>
+    <div class="stat"><span class="k">Spread <span id="spreadVenue"></span></span><span class="v" id="s-spread">–</span></div>
+    <div class="stat"><span class="k">Bids <span class="bandlbl">±1%</span></span><span class="v bid" id="s-bids">–</span></div>
+    <div class="stat"><span class="k">Asks <span class="bandlbl">±1%</span></span><span class="v ask" id="s-asks">–</span></div>
+    <div class="stat"><span class="k">Imbalance <span id="imblbl">±0.5%</span></span><div class="imbrow"><span class="v" id="s-imb">–</span><canvas id="spark" width="110" height="26"></canvas></div></div>
+    <div class="stat"><span class="k">Walls tracked</span><span class="v" id="s-walls">–</span></div>
+    <div class="stat lead"><span class="k">Who's leading · 5 min</span>
+      <div class="leadrow"><span class="v" id="s-lead">–</span><div class="leadbar" title="Share of the push: spot (blue) vs perps (amber)"><span class="sp" id="s-leadsp" style="width:50%"></span><span class="pp" id="s-leadpp" style="width:50%"></span></div></div>
+      <span class="sub" id="s-leadsub">Connecting to perp trades…</span></div>
+    <div class="stat oi"><span class="k">Positioning · 5 min</span><span class="v" id="s-oi">–</span>
+      <span class="sub" id="s-oisub">Connecting to open interest…</span></div>
+  </section>
+
+  <div class="main pro-only">
+    <section class="panel">
+      <div class="charttools">
+        <span class="note">Range</span>
+        <div class="seg" role="group" aria-label="Chart range" id="rangeSeg">
+          <button type="button" data-r="0">Live</button>
+          <button type="button" data-r="3600">1h</button>
+          <button type="button" data-r="14400">4h</button>
+          <button type="button" data-r="86400">1D</button>
+        </div>
+        <span class="note" id="candleLbl">Candles</span>
+        <div class="seg" role="group" aria-label="Candle size" id="candleSeg">
+          <button type="button" data-c="15">15s</button>
+          <button type="button" data-c="60">1m</button>
+        </div>
+        <span class="note" id="candleAuto" hidden></span>
+        <label class="note" id="heatLbl"><input type="checkbox" id="f-heat"> Heatmap layer</label>
+        <button type="button" class="btn ghost keybtn" id="keyBtn" aria-expanded="false" aria-controls="legend">Key</button>
+        <span class="pstate" id="p-state" data-tone="neutral"><span class="sdot"></span><span class="ptext" id="p-stitle">Connecting…</span><span class="chip2" id="p-schip" hidden></span><span class="plong" id="p-slong"></span></span>
+      </div>
+      <div class="heatbox">
+        <canvas id="heat" aria-label="Price candles with big-order ribbons"></canvas>
+        <div class="tip" id="tip" hidden></div>
+      </div>
+      <div class="legend" id="legend" hidden>
+        <span><span class="sw" style="background:var(--bid);height:6px;width:16px;vertical-align:1px"></span>Buy wall (thicker = bigger)</span>
+        <span><span class="sw" style="background:var(--ask);height:6px;width:16px;vertical-align:1px"></span>Sell wall</span>
+        <span><b class="mk" style="color:var(--crit)">✕</b>Pulled as price neared</span>
+        <span><b class="mk">✕</b>Pulled</span>
+        <span><b class="mk">●</b>Eaten</span>
+        <span><b class="mk">↻3</b>&nbsp;Refilled 3 times (in the label)</span>
+        <span>Faint ribbons: big walls outside the top 4 per side</span>
+        <span>1h / 4h / 1D: candles go back the full range; walls, strips and markers start when you opened the page</span>
+        <span><b class="mk" style="font-weight:400">○</b>Trade (bigger = more dollars)</span>
+        <span><b class="mk" style="font-weight:400;color:#fff3dc">◎</b>Trade absorbed by a wall</span>
+        <span><b class="mk">◆</b>Absorption started</span>
+        <span><span class="sw" style="background:var(--bid);height:8px;width:16px;vertical-align:0"></span>Strip: buyers in control</span>
+        <span><span class="sw" style="background:transparent;border-top:2px solid var(--bid);border-bottom:2px solid var(--bid);height:8px;width:16px;vertical-align:0"></span>Strip: sellers being absorbed</span>
+        <span><span class="sw" style="background:var(--accent);height:6px;width:16px;vertical-align:1px"></span>Lower strip: spot-led move</span>
+        <span><span class="sw" style="background:var(--warn);height:6px;width:16px;vertical-align:1px"></span>Lower strip: perp-led move</span>
+      </div>
+    </section>
+
+    <section class="panel" aria-label="Alerts">
+      <div class="feedhead"><h2>Alerts</h2><span class="count" id="alertCount">0</span><span class="spacer"></span><button type="button" class="btn ghost" id="clearBtn">Clear</button></div>
+      <ul class="feed" id="feed"></ul>
+      <div class="empty" id="feedEmpty">
+        <span>Nothing yet. Alerts fire when:</span>
+        <span><b>A wall appears</b> at or above your size near price</span>
+        <span><b>A wall is pulled</b>, especially as price approaches (spoof)</span>
+        <span><b>A wall is eaten</b> by price trading through it</span>
+        <span><b>A wall refills</b> after being hit (iceberg) or <b>holds</b> for minutes</span>
+        <span><b>The book tilts</b> hard to one side or <b>liquidity drains</b></span>
+      </div>
+    </section>
+  </div>
+
+  <footer class="pro-only">Spot books: Kraken (1,000 levels), Coinbase and Gemini (full book), and Bitfinex (250 levels), merged into price buckets. Perp trades (for who's leading): Kraken Futures, OKX, Bybit and Hyperliquid; some may be blocked in your region. Runs entirely in this browser. Binance is not included.</footer>
+</div>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+
+const SYMBOLS = {
+  BTC: { kraken: "BTC/USD", cb: "BTC-USD", gm: "BTCUSD", bf: "tBTCUSD", bucket: 10,  dp: 1, wall: 8 },
+  ETH: { kraken: "ETH/USD", cb: "ETH-USD", gm: "ETHUSD", bf: "tETHUSD", bucket: 1,   dp: 2, wall: 150 },
+  SOL: { kraken: "SOL/USD", cb: "SOL-USD", gm: "SOLUSD", bf: "tSOLUSD", bucket: 0.1, dp: 3, wall: 3000 }
+};
+const TYPES = {
+  appear:   "Wall appeared",
+  pulled:   "Wall pulled",
+  absorbed: "Wall eaten",
+  refill:   "Wall refilling",
+  defended: "Wall holding",
+  near:     "Price near wall",
+  imbalance:"Book imbalance",
+  drain:    "Liquidity drain",
+  absorption: "Strong absorption",
+  pattern:  "Accumulation or distribution",
+  lead:     "Spot vs perp lead",
+  oi:       "Positioning (open interest)"
+};
+const STORE_BAND = 3;      // % around mid kept in history
+const MAX_COLS = 900;      // 15 min at 1s
+const DEFAULTS = {
+  sym: "ETH",
+  wall: { BTC: 8, ETH: 150, SOL: 3000 },
+  band: 1.0, viewBand: 1.0, imbBand: 0.5, imbThresh: 0.35,
+  spoofAge: 20, defendMin: 5, drainPct: 45, window: 600, range: 0,
+  venues: { kraken: true, coinbase: true, gemini: true, bitfinex: true },
+  perps: { krakenf: true, okx: true, bybit: true, hyper: true },
+  viewBy: { BTC: 0.6, ETH: 0.8, SOL: 1.0 }, showKey: false,
+  types: Object.fromEntries(Object.keys(TYPES).map(k => [k, true])),
+  notify: false, tgToken: "", tgChat: "", tgOn: false, tgMin: "warn",
+  mode: "easy", horizon: "now", autoWall: true, candle: 15, heatLayer: false, showDetails: false
+};
+// Smallest order (in dollars) that can ever count as "big", per market.
+const USD_FLOOR = { BTC: 750000, ETH: 400000, SOL: 200000 };
+let autoThr = null;
+function wallThr() { return S.autoWall ? (autoThr ?? Infinity) : S.wall[S.sym]; }
+
+function loadSettings() {
+  try {
+    const raw = localStorage.getItem("wallwatch.v1");
+    if (raw) {
+      const o = JSON.parse(raw);
+      return { ...DEFAULTS, ...o,
+        wall: { ...DEFAULTS.wall, ...(o.wall || {}) },
+        venues: { ...DEFAULTS.venues, ...(o.venues || {}) },
+        perps: { ...DEFAULTS.perps, ...(o.perps || {}) },
+        viewBy: { ...DEFAULTS.viewBy, ...(o.viewBy || {}) },
+        types: { ...DEFAULTS.types, ...(o.types || {}) } };
+    }
+  } catch (e) {}
+  return JSON.parse(JSON.stringify(DEFAULTS));
+}
+let S = loadSettings();
+function save() { try { localStorage.setItem("wallwatch.v1", JSON.stringify(S)); } catch (e) {} }
+
+let sym = SYMBOLS[S.sym] || SYMBOLS.ETH;
+const mkVenue = name => ({ name, bids: new Map(), asks: new Map(), ws: null, status: "off", last: 0, retry: 0, ready: false, msg: "",
+  bb: NaN, ba: NaN, drops: [], dropAt: 0, liveSince: 0, fresh: false, lastCode: null });
+const KEEP_BOOK_MS = 15000;   // during a reconnect, keep using the last book this long so the chart doesn't flicker
+const venues = {
+  kraken: mkVenue("Kraken"), coinbase: mkVenue("Coinbase"),
+  gemini: mkVenue("Gemini"), bitfinex: mkVenue("Bitfinex")
+};
+(function buildVenueChips() {
+  const box = $("#venueChips");
+  for (const [k, v] of Object.entries(venues)) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "chip"; b.id = "v-" + k; b.setAttribute("aria-pressed", "true");
+    const dot = document.createElement("span"); dot.className = "dot";
+    const st = document.createElement("span"); st.className = "st"; st.textContent = "off";
+    b.append(dot, v.name + " ", st);
+    box.append(b);
+  }
+})();
+let gen = 0;
+let cols = [];
+let walls = new Map();
+let ribbons = [];   // drawn history of every announced wall, alive or ended
+let alerts = [];
+let aid = 0;
+let cooldown = new Map();
+let imb, depth, lastStats = null;
+const view = { center: null, half: null, key: "", target: null };
+resetAnalysis();
+
+function resetAnalysis() {
+  imb = { ema: 0, hist: [], posSince: null, negSince: null, armedPos: true, armedNeg: true };
+  depth = { bid: [], ask: [], base: { bid: null, ask: null },
+            since: { bid: null, ask: null }, armed: { bid: true, ask: true } };
+  for (const w of walls.values()) { if (w.rib) w.rib.owned = false; endRibbon(w, "lost"); }
+  walls = new Map();
+}
+function endRibbon(w, how, t) {
+  if (w.rib && !w.rib.end) {
+    w.rib.end = t || Date.now(); w.rib.how = how;
+    w.rib.endMid = cols.length ? cols[cols.length - 1].mid : null;
+  }
+}
+
+/* ---------- trades ---------- */
+let bubbles = [];
+const tradeKeys = new Map();
+// Only the largest prints get a bubble: roughly the top 3% of the last 5 minutes, never under $10k.
+let bubbleCut = 0;
+function bubbleMin(mid) { return Math.max(10000, bubbleCut, (isFinite(wallThr()) ? wallThr() * mid : 250000) * 0.06); }
+function updateBubbleCut(now) {
+  const v = [];
+  for (const b of bubbles) if (b.t > now - 300000 && b.t < now - 1000) v.push(b.notional);
+  if (v.length < 40) { bubbleCut = 0; return; }
+  v.sort((a, b) => a - b);
+  bubbleCut = v[Math.floor(v.length * 0.97)];
+}
+function onTrade(reported, p, q, vk) {
+  if (!(p > 0 && q > 0)) return;
+  const c = cols[cols.length - 1];
+  // Decide who was aggressive from where the trade printed against that exchange's own book; fall back to its label.
+  let side = reported === "buy" ? "buy" : "sell";
+  const v = vk && venues[vk];
+  const vb = v && isFinite(v.bb) ? v.bb : c && c.bb, va = v && isFinite(v.ba) ? v.ba : c && c.ba;
+  if (vb != null && va != null && va > vb) { if (p >= va) side = "buy"; else if (p <= vb) side = "sell"; }
+  const now = Date.now(), B = sym.bucket, i = Math.floor(p / B + 1e-9);
+  const key = Math.floor(now / 1000) + "|" + side + "|" + i;
+  let b = tradeKeys.get(key);
+  if (!b) { b = { t: now, born: now, side, i, qty: 0, notional: 0, r: null, hit: null, hitAt: 0 }; tradeKeys.set(key, b); bubbles.push(b); }
+  b.qty += q; b.notional += q * p;
+  // A sell that prints into a live buy wall (or a buy into a sell wall) is that wall absorbing it.
+  const w = wallNear(side === "sell" ? "bid" : "ask", i);
+  if (w && w.rib && !w.rib.end) {
+    if (!b.hit) { b.hit = w.rib; b.hitAt = now; }
+    w.rib.absorbed = (w.rib.absorbed || 0) + q * p;
+  }
+}
+
+/* ---------- formatting ---------- */
+const fmtPx = p => p.toLocaleString("en-US", { minimumFractionDigits: sym.dp, maximumFractionDigits: sym.dp });
+function fmtQty(q) {
+  if (q >= 10000) return (q / 1000).toFixed(1) + "k";
+  if (q >= 1000) return Math.round(q).toLocaleString("en-US");
+  if (q >= 100) return q.toFixed(0);
+  if (q >= 10) return q.toFixed(1);
+  return q.toFixed(2);
+}
+function fmtUsd(v) {
+  if (v >= 1e6) return "$" + (v / 1e6).toFixed(2) + "M";
+  if (v >= 1e3) return "$" + (v / 1e3).toFixed(0) + "k";
+  return "$" + v.toFixed(0);
+}
+function fmtDur(ms) {
+  const s = Math.round(ms / 1000);
+  if (s < 60) return s + "s";
+  const m = Math.floor(s / 60), r = s % 60;
+  return m < 60 ? `${m}m${String(r).padStart(2, "0")}s` : `${Math.floor(m / 60)}h${String(m % 60).padStart(2, "0")}m`;
+}
+const fmtTime = t => new Date(t).toLocaleTimeString("en-US", { hour12: false });
+
+/* ---------- venue status ---------- */
+function setStatus(k, status, msg) {
+  const v = venues[k];
+  v.status = status;
+  if (msg !== undefined) v.msg = msg;
+  const chip = $("#v-" + k);
+  chip.querySelector(".dot").className = "dot " + status;
+  const label = { live: "live", connecting: "connecting", reconnecting: "reconnecting", error: "error", stale: "stale", off: "off" }[status] || status;
+  chip.querySelector(".st").textContent = label;
+  chip.title = v.msg || "";
+  chip.setAttribute("aria-pressed", String(!!S.venues[k]));
+  setLiveBadge();
+}
+
+function scheduleRetry(k) {
+  const v = venues[k], g = gen;
+  const wait = Math.min(30000, 1000 * 2 ** v.retry++);
+  setTimeout(() => { if (g === gen && S.venues[k]) connect(k); }, wait);
+}
+
+function connect(k) { ({ kraken: connectKraken, coinbase: connectCoinbase, gemini: connectGemini, bitfinex: connectBitfinex })[k](); }
+function disconnect(k) {
+  const v = venues[k];
+  if (v.ws) { try { v.ws.onclose = null; v.ws.close(); } catch (e) {} }
+  v.ws = null; v.ready = false; v.bids.clear(); v.asks.clear();
+  setStatus(k, "off", "");
+}
+
+// Shared plumbing for every exchange socket: status, reconnects, and ignoring messages from an old symbol.
+function openVenue(k, url, onOpen, onMsg) {
+  const v = venues[k], g = gen;
+  // keep the last book until the new connection's first snapshot replaces it
+  v.fresh = true;
+  setStatus(k, v.retry || v.ready ? "reconnecting" : "connecting");
+  let ws;
+  try { ws = new WebSocket(url); } catch (e) { setStatus(k, "error", String(e)); return scheduleRetry(k); }
+  v.ws = ws;
+  ws.onopen = () => { if (g !== gen) return ws.close(); onOpen(ws); };
+  ws.onmessage = e => {
+    if (g !== gen) return;
+    let m; try { m = JSON.parse(e.data); } catch (_) { return; }
+    onMsg(m, v, ws);
+  };
+  ws.onclose = e => {
+    clearInterval(ws._hb);
+    if (g !== gen || v.ws !== ws) return;
+    const now = Date.now();
+    v.ws = null; v.dropAt = now; v.lastCode = e && e.code;
+    v.drops = v.drops.filter(t => now - t < 600000); v.drops.push(now);
+    setStatus(k, "reconnecting", dropSummary(v));
+    scheduleRetry(k);
+  };
+}
+function dropSummary(v) {
+  const n = v.drops.length;
+  if (!n) return "";
+  return `Connection dropped ${n} time${n > 1 ? "s" : ""} in the last 10 min` + (v.lastCode ? ` (last close code ${v.lastCode})` : "");
+}
+function bookTouched(k) {
+  const v = venues[k], now = Date.now();
+  v.last = now; v.ready = true;
+  if (v.status !== "live") { v.liveSince = now; setStatus(k, "live", dropSummary(v)); }
+}
+
+function connectKraken() {
+  openVenue("kraken", "wss://ws.kraken.com/v2", ws => {
+    ws.send(JSON.stringify({ method: "subscribe", params: { channel: "book", symbol: [sym.kraken], depth: 1000 } }));
+    ws.send(JSON.stringify({ method: "subscribe", params: { channel: "trade", symbol: [sym.kraken], snapshot: false } }));
+  }, (m, v) => {
+    if (m.method === "subscribe" && m.success === false) { setStatus("kraken", "error", m.error || "Subscribe failed"); return; }
+    if (m.channel === "trade" && m.type === "update" && Array.isArray(m.data)) {
+      for (const d of m.data) onTrade(d.side, +d.price, +d.qty, "kraken");
+      return;
+    }
+    if (m.channel !== "book" || !Array.isArray(m.data)) return;
+    for (const d of m.data) {
+      if (m.type === "snapshot") { v.bids.clear(); v.asks.clear(); }
+      applyKraken(v.bids, d.bids);
+      applyKraken(v.asks, d.asks);
+    }
+    bookTouched("kraken");
+  });
+}
+function applyKraken(map, levels) {
+  if (!levels) return;
+  for (const l of levels) {
+    const p = +l.price, q = +l.qty;
+    if (q === 0) map.delete(p); else map.set(p, q);
+  }
+}
+function trimKraken() {
+  const v = venues.kraken;
+  for (const [map, desc] of [[v.bids, true], [v.asks, false]]) {
+    if (map.size <= 1000) continue;
+    const keys = [...map.keys()].sort((a, b) => desc ? b - a : a - b);
+    for (let i = 1000; i < keys.length; i++) map.delete(keys[i]);
+  }
+}
+
+function connectCoinbase() {
+  openVenue("coinbase", "wss://advanced-trade-ws.coinbase.com", ws => {
+    ws.send(JSON.stringify({ type: "subscribe", product_ids: [sym.cb], channel: "level2" }));
+    ws.send(JSON.stringify({ type: "subscribe", product_ids: [sym.cb], channel: "heartbeats" }));
+    ws.send(JSON.stringify({ type: "subscribe", product_ids: [sym.cb], channel: "market_trades" }));
+  }, (m, v) => {
+    if (m.type === "error") { setStatus("coinbase", "error", m.message || "Feed error"); return; }
+    if (m.channel === "market_trades" && Array.isArray(m.events)) {
+      for (const ev of m.events) {
+        if (ev.type !== "update") continue;   // skip the backlog sent on connect
+        for (const tr of ev.trades || []) onTrade(String(tr.side).toLowerCase(), +tr.price, +tr.size, "coinbase");
+      }
+      return;
+    }
+    if (m.channel !== "l2_data" || !Array.isArray(m.events)) return;
+    for (const ev of m.events) {
+      if (ev.type === "snapshot") { v.bids.clear(); v.asks.clear(); }
+      for (const u of ev.updates || []) {
+        const map = u.side === "bid" ? v.bids : v.asks;
+        const p = +u.price_level, q = +u.new_quantity;
+        if (q === 0) map.delete(p); else map.set(p, q);
+      }
+    }
+    bookTouched("coinbase");
+  });
+}
+
+// Gemini's first l2 message carries the full book; later ones carry changes. Trades come as their own messages.
+function connectGemini() {
+  openVenue("gemini", "wss://api.gemini.com/v2/marketdata", ws => {
+    ws.send(JSON.stringify({ type: "subscribe", subscriptions: [{ name: "l2", symbols: [sym.gm] }] }));
+  }, (m, v) => {
+    if (m.type === "l2_updates" && Array.isArray(m.changes)) {
+      if (v.fresh) { v.bids.clear(); v.asks.clear(); v.fresh = false; }
+      for (const [side, p, q] of m.changes) {
+        const map = side === "buy" ? v.bids : v.asks, pp = +p, qq = +q;
+        if (qq === 0) map.delete(pp); else map.set(pp, qq);
+      }
+      bookTouched("gemini");
+      return;   // the recent trades bundled with the first message are a backlog, so they're skipped
+    }
+    if (m.type === "trade") onTrade(m.side, +m.price, +m.quantity, "gemini");
+  });
+}
+
+// Bitfinex: raw book rows are [price, count, amount]; amount > 0 is a bid, count 0 removes the level.
+function connectBitfinex() {
+  const chans = {};
+  openVenue("bitfinex", "wss://api-pub.bitfinex.com/ws/2", ws => {
+    ws.send(JSON.stringify({ event: "subscribe", channel: "book", symbol: sym.bf, prec: "P0", freq: "F0", len: "250" }));
+    ws.send(JSON.stringify({ event: "subscribe", channel: "trades", symbol: sym.bf }));
+  }, (m, v) => {
+    if (!Array.isArray(m)) {
+      if (m.event === "subscribed") chans[m.chanId] = m.channel;
+      else if (m.event === "error") setStatus("bitfinex", "error", m.msg || "Subscribe failed");
+      return;
+    }
+    const ch = chans[m[0]], body = m[1];
+    if (body === "hb") { if (ch === "book" && v.ready) v.last = Date.now(); return; }
+    if (ch === "book" && Array.isArray(body)) {
+      let rows = [body];
+      if (Array.isArray(body[0])) { v.bids.clear(); v.asks.clear(); rows = body; }
+      for (const [p, n, a] of rows) {
+        const map = a > 0 ? v.bids : v.asks;
+        if (n === 0) map.delete(p); else map.set(p, Math.abs(a));
+      }
+      bookTouched("bitfinex");
+    } else if (ch === "trades" && body === "te" && Array.isArray(m[2])) {
+      const amt = m[2][2], p = m[2][3];
+      onTrade(amt > 0 ? "buy" : "sell", p, Math.abs(amt), "bitfinex");
+    }
+  });
+}
+
+function startFeeds() {
+  gen++;
+  for (const k of Object.keys(venues)) {
+    disconnect(k);
+    venues[k].retry = 0;
+    if (S.venues[k]) connect(k);
+  }
+  startPerps();
+}
+
+/* ---------- sampling (1 Hz) ---------- */
+let prevLive = -1;
+function tick() {
+  const now = Date.now();
+  const live = [];
+  for (const [k, v] of Object.entries(venues)) {
+    if (!S.venues[k] || !v.ready) continue;
+    if (v.status === "live" && v.retry && now - v.liveSince > 60000) v.retry = 0;   // only a steady minute resets the backoff
+    if (v.status !== "live" && v.dropAt && now - v.dropAt > KEEP_BOOK_MS) {
+      v.ready = false; v.bids.clear(); v.asks.clear();
+      continue;
+    }
+    if (now - v.last > 20000) { if (v.status === "live") setStatus(k, "stale", "No updates for 20s"); continue; }
+    live.push(v);
+  }
+  if (!live.length) { draw(); return; }
+  if (S.venues.kraken && venues.kraken.ready) trimKraken();
+
+  // Top of book per exchange. Across exchanges one venue's best bid can sit above another's best ask,
+  // so the price is the median of each venue's own mid, and the spread is the tightest single venue's.
+  const tops = [];
+  for (const v of live) {
+    let vb = -Infinity, va = Infinity;
+    for (const p of v.bids.keys()) if (p > vb) vb = p;
+    for (const p of v.asks.keys()) if (p < va) va = p;
+    v.bb = vb; v.ba = va;
+    if (isFinite(vb) && isFinite(va) && va > vb) tops.push({ v, sp: va - vb, mid: (vb + va) / 2 });
+  }
+  if (!tops.length) { draw(); return; }
+  const mids = tops.map(t => t.mid).sort((a, b) => a - b), n2 = mids.length >> 1;
+  const mid = mids.length % 2 ? mids[n2] : (mids[n2 - 1] + mids[n2]) / 2;
+  let bb = -Infinity, ba = Infinity;
+  for (const t of tops) { if (t.v.bb > bb) bb = t.v.bb; if (t.v.ba < ba) ba = t.v.ba; }
+  bb = Math.min(bb, mid); ba = Math.max(ba, mid);
+  const tight = tops.reduce((a, t) => t.sp / t.mid < a.sp / a.mid ? t : a);
+  const lo = mid * (1 - STORE_BAND / 100), hi = mid * (1 + STORE_BAND / 100), B = sym.bucket;
+  const bid = new Map(), ask = new Map();
+  for (const v of live) {
+    for (const [p, q] of v.bids) { if (p < lo) continue; const i = Math.floor(p / B + 1e-9); bid.set(i, (bid.get(i) || 0) + q); }
+    for (const [p, q] of v.asks) { if (p > hi) continue; const i = Math.floor(p / B + 1e-9); ask.set(i, (ask.get(i) || 0) + q); }
+  }
+  const col = { t: now, mid, bb, ba, bid, ask, spread: tight.sp, spreadVenue: tight.v.name, venuesLive: tops.length };
+  cols.push(col);
+  if (cols.length > MAX_COLS) cols.shift();
+  const keepFrom = now - MAX_COLS * 1000;
+  ribbons = ribbons.filter(r => !r.end || r.end > keepFrom || (r.everTop && r.end > now - 86400000));
+  bubbles = bubbles.filter(b => b.t > keepFrom);
+  for (const [k, b] of tradeKeys) if (now - b.t > 2000) tradeKeys.delete(k);
+  if (cols.length % 5 === 0) updateBubbleCut(now);
+  if (++thinTick % 15 === 0) for (const r of ribbons) thinRibbon(r, keepFrom, now);
+
+  // A venue joining or dropping changes the merged book; don't read that as walls moving.
+  if (prevLive !== -1 && prevLive !== live.length) resetAnalysis();
+  prevLive = live.length;
+
+  analyze(col);
+  updateMarketState(col);
+  updateLead(col);
+  recordLong(col);
+  updateStats(col);
+  renderEasy(col);
+  updateCoinDots();
+  draw();
+}
+
+/* ---------- detection ---------- */
+// A wall is a cluster: the size within ±2 price buckets of its biggest level, so neighbouring levels count once.
+const winSum = (m, i) => { let s = 0; for (let k = -2; k <= 2; k++) s += m.get(i + k) || 0; return s; };
+let medB = 0;   // typical size of one price bucket near price, refreshed every tick
+const winEx = (m, i) => Math.max(0, winSum(m, i) - 5 * medB);
+function wallNear(side, i, r = 2) {
+  for (const w of walls.values()) if (w.side === side && Math.abs(w.i - i) <= r) return w;
+  return null;
+}
+// A wall that left a level less than a minute ago and comes back is the same wall, not a new one.
+function recentRibbon(side, i, now) {
+  for (let n = ribbons.length - 1; n >= 0; n--) {
+    const r = ribbons[n];
+    if (r.side === side && r.end && r.how !== "eaten" && now - r.end < 60000 && Math.abs(r.i - i) <= 2 && !r.owned) return r;
+  }
+  return null;
+}
+const GRACE = 6000;   // a wall has to stay gone this long before it counts as pulled or eaten
+function distPct(side, price, c) {
+  return side === "bid"
+    ? Math.max(0, (c.bb - price) / c.mid * 100)
+    : Math.max(0, (price - c.ba) / c.mid * 100);
+}
+
+function analyze(c) {
+  const now = c.t, B = sym.bucket;
+  const bandLo = c.mid * (1 - S.band / 100), bandHi = c.mid * (1 + S.band / 100);
+  {
+    // A wall's size is the EXTRA resting size in its cluster, above what a normal stretch of book holds.
+    // "Big" = at least 3 typical levels' worth of extra size, and never below the dollar floor.
+    const sizes = [];
+    for (const [i, q] of c.bid) if (i * B >= bandLo) sizes.push(q);
+    for (const [i, q] of c.ask) if (i * B <= bandHi) sizes.push(q);
+    sizes.sort((a, b) => a - b);
+    medB = sizes.length ? sizes[Math.floor(sizes.length / 2)] : 0;
+    const cand = Math.max(3 * medB, USD_FLOOR[S.sym] / c.mid);
+    autoThr = autoThr == null ? cand : autoThr * 0.97 + cand * 0.03;
+  }
+  const thr = wallThr();
+  const storeLo = c.mid * (1 - STORE_BAND / 100), storeHi = c.mid * (1 + STORE_BAND / 100);
+  const unit = S.sym;
+
+  for (const side of ["bid", "ask"]) {
+    const m = c[side];
+    for (const [i, q] of m) {
+      const price = i * B;
+      if (price < bandLo || price > bandHi) continue;
+      // only the biggest level in its neighbourhood can start a wall
+      if ((m.get(i - 1) || 0) > q || (m.get(i + 1) || 0) > q || (m.get(i - 2) || 0) > q || (m.get(i + 2) || 0) > q) continue;
+      const sz = winEx(m, i);
+      if (sz < thr || wallNear(side, i, 4)) continue;
+      const d = distPct(side, price, c), rb = recentRibbon(side, i, now), key = side + i;
+      const w = { key, side, i, price, first: now, size: sz, peak: sz, announced: false, goneSince: null,
+        startDist: d, minDist: d, touched: false, dipped: false, refills: 0, near: false, defended: false };
+      if (rb) {
+        Object.assign(w, { i: rb.i, price: rb.price, key: side + rb.i, first: rb.first, peak: Math.max(sz, rb.peakQ || 0), refills: rb.refills || 0, announced: true, rib: rb });
+        rb.end = null; rb.how = null; rb.endMid = null; rb.owned = true;
+      }
+      walls.set(w.key, w);
+    }
+  }
+
+  for (const w of [...walls.values()]) {
+    if (w.price < storeLo || w.price > storeHi) { if (w.rib) w.rib.owned = false; endRibbon(w, "lost"); walls.delete(w.key); continue; }
+    const q = winEx(c[w.side], w.i);
+    const d = distPct(w.side, w.price, c);
+    w.minDist = Math.min(w.minDist, d);
+    // Bid wall is reached once the best bid sits inside or below its bucket; ask wall once the best ask is at or above it.
+    const reached = w.side === "bid" ? c.bb < w.price + B : c.ba >= w.price;
+    if (reached) w.touched = true;
+    const S1 = w.side === "bid" ? "Bid" : "Ask";
+    const pxs = fmtPx(w.price);
+
+    if (q < thr * 0.4) {
+      if (!w.announced) { walls.delete(w.key); continue; }
+      // give it a few seconds: market makers often pull and re-post the same size
+      if (w.goneSince == null) { w.goneSince = now; w.goneD = d; }
+      if (now - w.goneSince < GRACE) continue;
+      {
+        const life = w.goneSince - w.first, dG = w.goneD;
+        const usd = fmtUsd(w.peak * w.price), dpx = "$" + pxs;
+        const vanishedEasy = {
+          title: `Big ${w.side === "bid" ? "buy" : "sell"} order vanished at ${dpx}`,
+          body: `${usd} was cancelled before price got there. Orders that vanish are often bluffs meant to make the ${w.side === "bid" ? "floor look stronger" : "ceiling look stronger"} than it is. Don't treat ${dpx} as ${w.side === "bid" ? "support" : "a ceiling"} anymore.`,
+          important: true };
+        if (w.touched) {
+          fire("absorbed", "warn", `${S1} wall eaten at ${pxs}`,
+            `${w.side === "bid" ? "Sellers" : "Buyers"} traded through ${fmtQty(w.peak)} ${unit} after ${fmtDur(life)}.`, w.price,
+            w.side === "bid"
+              ? { title: `Big buy order broken at ${dpx}`, important: true,
+                  body: `Sellers pushed through ${usd} of buying. When a big buyer gets run over, price often keeps sliding for a while. Don't assume ${dpx} will hold if price comes back.` }
+              : { title: `Big sell order broken at ${dpx}`, important: true,
+                  body: `Buyers pushed through ${usd} of selling, which shows real buying strength. That level can turn into support, but wait to see it hold before trusting it.` });
+        } else if (w.startDist > 0.02 && dG < w.startDist * 0.6) {
+          fire("pulled", "crit", `${S1} wall pulled as price approached · ${pxs}`,
+            `${fmtQty(w.peak)} ${unit} vanished ${dG.toFixed(2)}% from price after ${fmtDur(life)}, without a fill. Likely spoof.`, w.price, vanishedEasy);
+        } else if (life < S.spoofAge * 1000) {
+          fire("pulled", "warn", `${S1} wall flashed and pulled · ${pxs}`,
+            `${fmtQty(w.peak)} ${unit} sat for only ${fmtDur(life)} before it was cancelled.`, w.price, vanishedEasy);
+        } else {
+          fire("pulled", "info", `${S1} wall removed · ${pxs}`,
+            `${fmtQty(w.peak)} ${unit} cancelled after ${fmtDur(life)}, ${dG.toFixed(2)}% from price.`, w.price);
+        }
+        if (w.rib) w.rib.owned = false;
+        endRibbon(w, w.touched ? "eaten" : (w.startDist > 0.02 && dG < w.startDist * 0.6) ? "spoof" : "pulled", w.goneSince);
+      }
+      walls.delete(w.key);
+      continue;
+    }
+
+    w.goneSince = null;
+    w.size = q;
+    if (q > w.peak) w.peak = q;
+
+    if (!w.announced && now - w.first >= 3000) {
+      w.announced = true;
+      w.startDist = d;
+      w.rib = { side: w.side, i: w.i, price: w.price, first: w.first, born: now, end: null, how: null, pts: [], events: [], absorbed: 0, owned: true };
+      ribbons.push(w.rib);
+      fire("appear", w.peak >= thr * 2 ? "warn" : "info", `${S1} wall appeared · ${pxs}`,
+        `${fmtQty(q)} ${unit} (${fmtUsd(q * w.price)}) ${d.toFixed(2)}% ${w.side === "bid" ? "below best bid" : "above best ask"}.`, w.price,
+        w.side === "bid"
+          ? { title: `Big buyer showed up at $${pxs}`, important: false,
+              body: `${fmtUsd(q * w.price)} is waiting to buy, ${d.toFixed(2)}% below the price. Big buy orders can slow a drop, but they can be cancelled at any time.` }
+          : { title: `Big seller showed up at $${pxs}`, important: false,
+              body: `${fmtUsd(q * w.price)} is waiting to sell, ${d.toFixed(2)}% above the price. Big sell orders can slow a rise, but they can be cancelled at any time.` });
+    }
+    if (!w.announced) continue;
+    w.rib.pts.push([now, q]);
+    w.rib.peakQ = w.peak; w.rib.refills = w.refills;
+
+    if (!w.dipped && q < w.peak * 0.5) w.dipped = true;
+    else if (w.dipped && q >= w.peak * 0.85) {
+      w.dipped = false; w.refills++; w.rib.refills = w.refills;
+      w.rib.events.push([now, "refill"]);
+      if (w.refills === 2) fire("refill", "warn", `${S1} wall refilling · ${pxs}`,
+        `Size dropped and reloaded ${w.refills} times. Hidden size (iceberg) is defending this level.`, w.price);
+    }
+    if (!w.near && !w.touched && w.peak >= thr * 2 && d <= 0.15) {
+      w.near = true;
+      fire("near", "warn", `Price nearing big ${w.side} wall · ${pxs}`,
+        `${fmtQty(q)} ${unit} sits ${d.toFixed(2)}% away. Watch for a bounce, a pull, or it getting eaten.`, w.price);
+    }
+    if (!w.defended && now - w.first >= S.defendMin * 60000 && d <= 0.4) {
+      w.defended = true;
+      fire("defended", "warn", `${S1} wall holding ${fmtDur(now - w.first)} · ${pxs}`,
+        `${fmtQty(q)} ${unit} has rested ${d.toFixed(2)}% from price without being pulled. Defended level.`, w.price);
+    }
+  }
+
+  // Imbalance near price
+  const x = S.imbBand / 100;
+  let bI = 0, aI = 0;
+  for (const [i, q] of c.bid) if (i * B >= c.mid * (1 - x)) bI += q;
+  for (const [i, q] of c.ask) if (i * B <= c.mid * (1 + x)) aI += q;
+  const r = bI + aI > 0 ? (bI - aI) / (bI + aI) : 0;
+  imb.ema = imb.hist.length ? imb.ema * 0.85 + r * 0.15 : r;
+  imb.hist.push(imb.ema);
+  if (imb.hist.length > 600) imb.hist.shift();
+  const e = imb.ema, th = S.imbThresh;
+  if (e >= th) {
+    if (imb.posSince == null) imb.posSince = now;
+    if (imb.armedPos && now - imb.posSince >= 15000) {
+      imb.armedPos = false;
+      fire("imbalance", "warn", "Book tilted to bids",
+        `${fmtQty(bI)} bid vs ${fmtQty(aI)} ask within ±${S.imbBand}% (${(e * 100).toFixed(0)}% imbalance, held 15s).`);
+    }
+  } else { imb.posSince = null; if (e < th * 0.6) imb.armedPos = true; }
+  if (e <= -th) {
+    if (imb.negSince == null) imb.negSince = now;
+    if (imb.armedNeg && now - imb.negSince >= 15000) {
+      imb.armedNeg = false;
+      fire("imbalance", "warn", "Book tilted to asks",
+        `${fmtQty(aI)} ask vs ${fmtQty(bI)} bid within ±${S.imbBand}% (${(Math.abs(e) * 100).toFixed(0)}% imbalance, held 15s).`);
+    }
+  } else { imb.negSince = null; if (e > -th * 0.6) imb.armedNeg = true; }
+
+  // Depth inside the watch band, and drain vs a 5-minute median
+  let bD = 0, aD = 0;
+  for (const [i, q] of c.bid) if (i * B >= bandLo) bD += q;
+  for (const [i, q] of c.ask) if (i * B <= bandHi) aD += q;
+  const cur = { bid: bD, ask: aD };
+  for (const side of ["bid", "ask"]) {
+    const h = depth[side];
+    h.push(cur[side]);
+    if (h.length > 300) h.shift();
+    if (h.length >= 120 && (h.length % 10 === 0 || depth.base[side] == null)) {
+      const s = [...h].sort((a, b) => a - b);
+      depth.base[side] = s[Math.floor(s.length / 2)];
+    }
+    const base = depth.base[side];
+    if (base == null || base <= 0) continue;
+    const drop = 1 - cur[side] / base;
+    if (drop >= S.drainPct / 100) {
+      if (depth.since[side] == null) depth.since[side] = now;
+      if (depth.armed[side] && now - depth.since[side] >= 10000) {
+        depth.armed[side] = false;
+        fire("drain", "warn", `${side === "bid" ? "Bid" : "Ask"} liquidity thinned ${(drop * 100).toFixed(0)}%`,
+          `${fmtQty(cur[side])} ${unit} within ±${S.band}% vs ${fmtQty(base)} 5-min median. ${side === "bid" ? "Downside" : "Upside"} can move fast.`);
+      }
+    } else {
+      depth.since[side] = null;
+      if (cur[side] > base * 0.85) depth.armed[side] = true;
+    }
+  }
+  lastStats = { bD, aD, bI, aI };
+}
+
+/* ---------- alerts ---------- */
+let actx = null;
+const isEasy = () => S.mode !== "pro";
+function fire(type, sev, title, detail, price, easy) {
+  if (!S.types[type]) return;
+  const now = Date.now();
+  const key = type + "|" + (price ?? title);
+  if ((cooldown.get(key) || 0) > now) return;
+  cooldown.set(key, now + 60000);
+  const a = { id: ++aid, t: now, type, sev, title, detail, price, sym: S.sym, easy: easy || null };
+  alerts.unshift(a);
+  if (alerts.length > 250) alerts.pop();
+  renderFeed(a.id);
+  if (isEasy()) {
+    if (!a.easy) return;            // simple view only speaks about its three alert kinds
+    if (a.easy.important) beep("warn");
+  } else beep(sev);
+  desktop(a);
+  telegram(a);
+}
+// What one alert says in the current view.
+function voice(a) {
+  if (isEasy() && a.easy) return { title: a.easy.title, body: a.easy.body, sev: a.easy.important ? "warn" : "info" };
+  return { title: a.title, body: a.detail, sev: a.sev };
+}
+
+function beep(sev) {
+  if (!actx || actx.state !== "running") return;
+  const tone = (f, at) => {
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = "sine"; o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(0.18, at + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + 0.22);
+    o.connect(g).connect(actx.destination);
+    o.start(at); o.stop(at + 0.25);
+  };
+  const t = actx.currentTime;
+  if (sev === "crit") { tone(880, t); tone(1175, t + 0.18); }
+  else if (sev === "warn") tone(660, t);
+  else tone(440, t);
+}
+
+function desktop(a) {
+  const v = voice(a);
+  if (!S.notify || v.sev === "info") return;
+  try {
+    if ("Notification" in window && Notification.permission === "granted")
+      new Notification(`${a.sym} · ${v.title}`, { body: v.body, tag: "wallwatch-" + a.type });
+  } catch (e) {}
+}
+
+const SEV_RANK = { info: 0, warn: 1, crit: 2 };
+function telegram(a, force) {
+  const v = voice(a);
+  if (!force && (!S.tgOn || SEV_RANK[v.sev] < SEV_RANK[S.tgMin])) return;
+  if (!S.tgToken || !S.tgChat) { $("#tgStatus").textContent = "Add a bot token and chat ID first."; return; }
+  const mid = cols.length ? fmtPx(cols[cols.length - 1].mid) : "–";
+  const text = `${SYMBOLS[a.sym].kraken} · ${v.title}\n${v.body}\nPrice ${mid} · ${fmtTime(a.t)}`;
+  const body = new URLSearchParams({ chat_id: S.tgChat, text });
+  fetch(`https://api.telegram.org/bot${encodeURIComponent(S.tgToken).replace("%3A", ":")}/sendMessage`, { method: "POST", body })
+    .then(r => r.json().then(j => { $("#tgStatus").textContent = j.ok ? `Sent ${fmtTime(Date.now())}` : `Telegram refused: ${j.description || r.status}`; }))
+    .catch(() => { $("#tgStatus").textContent = "Sent (no confirmation readable from this page)."; });
+}
+
+function renderFeed(newId) {
+  renderEasyFeed(newId);
+  const ul = $("#feed");
+  ul.textContent = "";
+  for (const a of alerts) {
+    const li = document.createElement("li");
+    li.className = a.sev + (a.id === newId ? " new" : "");
+    const tm = document.createElement("time"); tm.textContent = fmtTime(a.t);
+    const t = document.createElement("span"); t.className = "t"; t.textContent = `${a.sym} · ${a.title}`;
+    const d = document.createElement("span"); d.className = "d"; d.textContent = a.detail;
+    li.append(tm, t, d);
+    ul.append(li);
+  }
+  $("#feedEmpty").hidden = alerts.length > 0;
+  $("#alertCount").textContent = alerts.length;
+}
+
+const fmtClock = t => new Date(t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+let feedExpanded = false;
+// green for news that helps buyers (a buyer showing up, a seller vanishing or broken), red for the opposite
+function feedTone(a) {
+  const t = a.easy.title;
+  if (/buyer showed up|sell order (vanished|broken)|Sellers are being absorbed|Accumulation/.test(t)) return "bull";
+  if (/seller showed up|buy order (vanished|broken)|Buyers are being absorbed|Distribution/.test(t)) return "bear";
+  return "";
+}
+function renderEasyFeed(newId) {
+  const ul = $("#easyFeed");
+  ul.textContent = "";
+  const items = alerts.filter(a => a.easy);
+  const show = items.slice(0, feedExpanded ? 20 : 3);
+  show.forEach((a, n) => {
+    const li = document.createElement("li");
+    li.className = [feedTone(a), a.easy.important ? "important" : "", a.id === newId ? "new" : ""].join(" ").trim();
+    const tm = document.createElement("time"); tm.textContent = fmtClock(a.t);
+    const pip = document.createElement("span"); pip.className = "pip"; pip.setAttribute("aria-hidden", "true");
+    const t = document.createElement("span"); t.className = "t"; t.textContent = (a.sym !== S.sym ? a.sym + " · " : "") + a.easy.title;
+    li.append(tm, pip, t);
+    if (n === 0 || feedExpanded) { const d = document.createElement("span"); d.className = "d"; d.textContent = a.easy.body; li.append(d); }
+    else li.title = a.easy.body;
+    ul.append(li);
+  });
+  $("#easyEmpty").hidden = items.length > 0;
+  $("#e-more").hidden = items.length <= 3;
+  $("#e-more").textContent = feedExpanded ? "Show less" : `Show more (${Math.min(items.length, 20) - 3})`;
+}
+
+function fmtHeld(ms) {
+  const m = Math.floor(ms / 60000);
+  if (m < 1) return "just appeared";
+  if (m < 60) return `held ${m} min`;
+  return `held ${Math.floor(m / 60)} h ${m % 60} min`;
+}
+function renderEasy(c) {
+  $("#e-price").textContent = "$" + fmtPx(c.mid);
+  const buy = Math.round((1 + imb.ema) / 2 * 100), sell = 100 - buy;
+  $("#e-bpct").textContent = buy + "%"; $("#e-spct").textContent = sell + "%";
+  $("#e-bbar").style.width = buy + "%"; $("#e-sbar").style.width = sell + "%";
+  $("#e-bar").setAttribute("aria-label", `Buyers ${buy}%, sellers ${sell}%`);
+  $("#e-sentence").textContent =
+    buy >= 70 ? "Far more is waiting to buy than to sell within 0.5% of the price." :
+    buy >= 58 ? "More is waiting to buy than to sell within 0.5% of the price." :
+    sell >= 70 ? "Far more is waiting to sell than to buy within 0.5% of the price." :
+    sell >= 58 ? "More is waiting to sell than to buy within 0.5% of the price." :
+    "Buy and sell orders near the price are roughly balanced.";
+  renderLadder(c);
+  renderSpark(c);
+  if (HZ[S.horizon]) renderHorizon(c);
+  if (S.autoWall && isFinite(wallThr()))
+    $("#e-auto").textContent = `"Big" right now means about ${fmtUsd(wallThr() * c.mid)} or more of extra size at one level.`;
+}
+function setLiveBadge() {
+  const st = Object.entries(venues).filter(([k]) => S.venues[k]).map(([, v]) => v.status);
+  const live = st.includes("live");
+  $("#e-dot").className = "dot " + (live ? "live" : st.some(x => x === "connecting" || x === "reconnecting") ? "connecting" : "error");
+  $("#e-live").textContent = live ? "Live" : st.some(x => x === "connecting" || x === "reconnecting") ? "Connecting" : "Offline";
+}
+
+function renderLadder(c) {
+  const box = $("#e-ladder");
+  let nb = null, ns = null;
+  for (const w of walls.values()) {
+    if (!w.announced) continue;
+    if (w.side === "bid" && (!nb || w.price > nb.price)) nb = w;
+    if (w.side === "ask" && (!ns || w.price < ns.price)) ns = w;
+  }
+  const H = 252, ROW = 66;
+  const pct = p => Math.abs(p - c.mid) / c.mid * 100;
+  const rows = [];
+  if (ns) rows.push({ cls: "sell", p: ns.price, lbl: "Nearest big seller", meta: `${fmtUsd(ns.size * ns.price)} · ${pct(ns.price).toFixed(2)}% above · ${fmtHeld(c.t - ns.first)}` });
+  else rows.push({ cls: "sell none", p: null, lbl: "Nearest big seller", meta: `None within ${S.band}% of the price` });
+  const toB = nb ? c.mid - nb.price : Infinity, toS = ns ? ns.price - c.mid : Infinity;
+  const near = !isFinite(toB) && !isFinite(toS) ? "no big orders nearby" : toB < toS * 0.67 ? "closer to the buyer" : toS < toB * 0.67 ? "closer to the seller" : "between the two";
+  rows.push({ cls: "now", p: c.mid, lbl: "Price now", meta: near });
+  if (nb) rows.push({ cls: "buy", p: nb.price, lbl: "Nearest big buyer", meta: `${fmtUsd(nb.size * nb.price)} · ${pct(nb.price).toFixed(2)}% below · ${fmtHeld(c.t - nb.first)}` });
+  else rows.push({ cls: "buy none", p: null, lbl: "Nearest big buyer", meta: `None within ${S.band}% of the price` });
+
+  // place to scale between the two walls, then keep rows from overlapping
+  const hi = ns ? ns.price : c.mid * (1 + S.band / 100), lo = nb ? nb.price : c.mid * (1 - S.band / 100);
+  let tops = rows.map(r => r.p == null ? null : (hi - r.p) / ((hi - lo) || 1) * (H - ROW));
+  tops[0] = 0; tops[2] = H - ROW;
+  tops[1] = Math.min(Math.max(tops[1] ?? (H - ROW) / 2, ROW), H - 2 * ROW);
+
+  if (box.children.length !== 4) {
+    box.textContent = "";
+    const tr = document.createElement("span"); tr.className = "track"; box.append(tr);
+    for (let n = 0; n < 3; n++) {
+      const d = document.createElement("div");
+      const mk = document.createElement("span"); mk.className = "mark";
+      const l = document.createElement("span"); l.className = "lbl";
+      const px = document.createElement("span"); px.className = "px";
+      const m = document.createElement("span"); m.className = "meta";
+      d.append(mk, l, px, m); box.append(d);
+    }
+  }
+  rows.forEach((r, n) => {
+    const d = box.children[n + 1];
+    d.className = "row " + r.cls;
+    d.style.top = tops[n] + "px";
+    d.children[1].textContent = r.lbl;
+    d.children[2].textContent = r.p == null ? "–" : "$" + fmtPx(r.p);
+    d.children[3].textContent = r.meta;
+  });
+}
+
+// Small 30-minute price line in the hero, with the levels the current read cares about.
+function renderSpark(c) {
+  const cvS = $("#e-spark");
+  if (!cvS || S.mode === "pro") return;
+  const r = cvS.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  if (!r.width) return;
+  if (cvS.width !== Math.round(r.width * dpr)) { cvS.width = Math.round(r.width * dpr); cvS.height = Math.round(150 * dpr); }
+  const g = cvS.getContext("2d"), Wd = r.width, Ht = 150;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, Wd, Ht);
+  const from = c.t - 30 * 60000;
+  const pts = [];
+  for (const b of minuteBars) if (b.t >= from) pts.push([b.t + 60000, b.mid]);
+  for (let k = Math.max(0, cols.length - 60); k < cols.length; k += 5) if (!pts.length || cols[k].t > pts[pts.length - 1][0]) pts.push([cols[k].t, cols[k].mid]);
+  pts.push([c.t, c.mid]);
+  const t0 = Math.min(pts[0][0], c.t - 5 * 60000);
+  $("#e-sparklbl").textContent = c.t - t0 >= 29 * 60000 ? "Last 30 min" : `Last ${Math.max(1, Math.round((c.t - t0) / 60000))} min`;
+
+  let lines = [];
+  if (mstate && ["sellAbs", "buyAbs", "buyCtl", "sellCtl"].includes(mstate.kind)) {
+    for (const L of levelsOf(mstate, c)) if (!L.now) lines.push({ p: L.p, tone: L.tone, dash: !!L.head, text: L.head ? `$${fmtPx(L.p)} ${L.head === "Confirmation" ? "confirms" : L.head === "This read is wrong" ? "read fails" : L.head.toLowerCase()}` : `$${fmtPx(L.p)} ${mstate.kind.endsWith("Abs") ? "absorbing" : "big wall"}` });
+  } else {
+    for (const w of walls.values()) if (w.announced && (w.side === "bid" ? !lines.some(l => l.tone === "bull") : !lines.some(l => l.tone === "bear")))
+      lines.push({ p: w.price, tone: w.side === "bid" ? "bull" : "bear", dash: false, text: `$${fmtPx(w.price)} big ${w.side === "bid" ? "buyer" : "seller"}` });
+  }
+  let lo = Math.min(...pts.map(p => p[1])), hi = Math.max(...pts.map(p => p[1]));
+  for (const l of lines) { lo = Math.min(lo, l.p); hi = Math.max(hi, l.p); }
+  const pad = Math.max((hi - lo) * 0.12, c.mid * 0.0004); lo -= pad; hi += pad;
+  const X = t => 8 + (t - t0) / (c.t - t0 || 1) * (Wd - 28), Y = p => 10 + (hi - p) / (hi - lo) * (Ht - 30);
+
+  g.font = `500 11px ${css("--num")}`; g.textBaseline = "middle"; g.textAlign = "left";
+  const placed = [];
+  for (const l of lines) {
+    const yy = Math.round(Y(l.p)) + 0.5, col = l.tone === "bull" ? COL.bid : l.tone === "bear" ? COL.ask : COL.fg;
+    g.strokeStyle = /^\d/.test(col) ? `rgb(${col})` : col;
+    g.globalAlpha = l.dash ? 0.9 : 0.4; g.lineWidth = l.dash ? 1.25 : 2; g.setLineDash(l.dash ? [4, 5] : []);
+    g.beginPath(); g.moveTo(0, yy); g.lineTo(Wd, yy); g.stroke();
+    g.setLineDash([]); g.globalAlpha = 1; g.lineWidth = 1;
+    let ty = yy - 10; while (placed.some(q => Math.abs(q - ty) < 16)) ty += 16;
+    ty = Math.max(9, Math.min(Ht - 9, ty)); placed.push(ty);
+    l.ty = ty; l.color = g.strokeStyle;
+  }
+  // price line with a soft fill under it
+  const tone = $("#e-state").dataset.tone, acc = tone === "bull" ? COL.bid : tone === "bear" ? COL.ask : null;
+  g.beginPath(); pts.forEach(([t, p], n) => n ? g.lineTo(X(t), Y(p)) : g.moveTo(X(t), Y(p)));
+  const lastX = X(pts[pts.length - 1][0]), lastY = Y(pts[pts.length - 1][1]);
+  if (acc) {
+    g.save(); g.lineTo(lastX, Ht); g.lineTo(X(pts[0][0]), Ht); g.closePath();
+    g.fillStyle = `rgba(${acc},.10)`; g.fill(); g.restore();
+    g.beginPath(); pts.forEach(([t, p], n) => n ? g.lineTo(X(t), Y(p)) : g.moveTo(X(t), Y(p)));
+  }
+  g.strokeStyle = COL.fg; g.lineWidth = 2; g.lineJoin = "round"; g.stroke(); g.lineWidth = 1;
+  g.fillStyle = COL.fg; g.beginPath(); g.arc(lastX, lastY, 4.5, 0, Math.PI * 2); g.fill();
+  g.globalAlpha = 0.14; g.beginPath(); g.arc(lastX, lastY, 9, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1;
+  for (const l of lines) {
+    const tw = g.measureText(l.text).width + 10;
+    g.fillStyle = css("--panel"); g.globalAlpha = 0.9; g.fillRect(8, l.ty - 8, tw, 16); g.globalAlpha = 1;
+    g.fillStyle = l.color; g.fillText(l.text, 13, l.ty);
+  }
+}
+
+/* ---------- coin dots: a quick read of every coin's trades, from Kraken's trade feed ---------- */
+const coinRead = {};
+for (const k of Object.keys(SYMBOLS)) coinRead[k] = { mins: new Map(), last: null, tone: "neutral", label: "Warming up" };
+function connectCoinWatch() {
+  let ws;
+  try { ws = new WebSocket("wss://ws.kraken.com/v2"); } catch (e) { return setTimeout(connectCoinWatch, 15000); }
+  const byPair = Object.fromEntries(Object.entries(SYMBOLS).map(([k, v]) => [v.kraken, k]));
+  ws.onopen = () => ws.send(JSON.stringify({ method: "subscribe", params: { channel: "trade", symbol: Object.keys(byPair), snapshot: false } }));
+  ws.onmessage = e => {
+    let m; try { m = JSON.parse(e.data); } catch (_) { return; }
+    if (m.channel !== "trade" || m.type !== "update" || !Array.isArray(m.data)) return;
+    for (const d of m.data) {
+      const k = byPair[d.symbol]; if (!k) continue;
+      const R = coinRead[k], p = +d.price, q = +d.qty, mi = Math.floor(Date.now() / 60000);
+      let b = R.mins.get(mi);
+      if (!b) { b = { buy: 0, sell: 0, open: p, close: p }; R.mins.set(mi, b); }
+      b[d.side === "buy" ? "buy" : "sell"] += p * q; b.close = p; R.last = p;
+    }
+  };
+  ws.onclose = () => setTimeout(connectCoinWatch, 15000);
+}
+function updateCoinDots() {
+  const now = Date.now(), mi = Math.floor(now / 60000);
+  for (const [k, R] of Object.entries(coinRead)) {
+    for (const key of R.mins.keys()) if (key < mi - 60) R.mins.delete(key);
+    let tone = "neutral", label = "Warming up";
+    if (k === S.sym && mstate && mstate.kind !== "warming") {
+      tone = TONE[mstate.kind] || "neutral"; label = describeShort(mstate).title;
+    } else {
+      const keys = [...R.mins.keys()].sort((a, b) => a - b);
+      if (keys.length >= 10 && R.last) {
+        const win = keys.filter(x => x > mi - 5), f = win.reduce((a, x) => { const b = R.mins.get(x); a.b += b.buy; a.s += b.sell; return a; }, { b: 0, s: 0 });
+        const sums = []; for (let x = keys[0] + 4; x <= mi; x++) { let t = 0; for (let y = x - 4; y <= x; y++) { const b = R.mins.get(y); if (b) t += b.buy + b.sell; } sums.push(t); }
+        const norm = Math.max(1, median(sums)), vol = f.b + f.s, vRel = vol / norm, dd = vol ? (f.b - f.s) / vol : 0;
+        const open = R.mins.get(win[0]) ? R.mins.get(win[0]).open : R.last, dp = (R.last - open) / open * 100;
+        const typ = TYPICAL_5M[k] || 0.2, moved = dd < 0 ? -dp : dp, ratio = moved / (typ * Math.max(1, vRel * Math.abs(dd) * 1.5));
+        if (vRel < 0.6) label = "Quiet";
+        else if (dd <= -0.2 && vRel >= 1.3 && ratio < 0.35) { tone = "bull"; label = "Sellers being absorbed"; }
+        else if (dd >= 0.2 && vRel >= 1.3 && ratio < 0.35) { tone = "bear"; label = "Buyers being absorbed"; }
+        else if (dd >= 0.15 && ratio >= 0.7 && dp >= 0.6 * typ) { tone = "bull"; label = "Buyers in control"; }
+        else if (dd <= -0.15 && ratio >= 0.7 && dp <= -0.6 * typ) { tone = "bear"; label = "Sellers in control"; }
+        else label = "No clear side";
+      }
+    }
+    R.tone = tone; R.label = label;
+    const el = $("#cd-" + k);
+    if (el) { el.dataset.tone = tone; el.parentElement.title = `${k}: ${label}${k === S.sym ? "" : " (quick read from Kraken trades)"}`; }
+  }
+}
+
+/* ---------- simple-view controls ---------- */
+function syncMenu() {
+  $("#m-sound").textContent = actx && actx.state === "running" ? "Turn sound off" : "Turn sound on";
+  const granted = "Notification" in window && Notification.permission === "granted";
+  $("#m-notify").textContent = !("Notification" in window) ? "Desktop alerts unavailable"
+    : Notification.permission === "denied" ? "Desktop alerts blocked" : S.notify && granted ? "Turn desktop alerts off" : "Turn desktop alerts on";
+}
+function closeGear() { $("#gearMenu").hidden = true; $("#gearBtn").setAttribute("aria-expanded", "false"); }
+$("#gearBtn").addEventListener("click", e => {
+  e.stopPropagation();
+  const open = $("#gearMenu").hidden;
+  syncMenu();
+  $("#gearMenu").hidden = !open; $("#gearBtn").setAttribute("aria-expanded", String(open));
+});
+document.addEventListener("click", e => { if (!$("#gearMenu").hidden && !e.target.closest(".gearwrap")) closeGear(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#gearMenu").hidden) { closeGear(); $("#gearBtn").focus(); } });
+$("#m-sound").addEventListener("click", async () => { $("#soundBtn").click(); setTimeout(syncMenu, 50); });
+$("#m-notify").addEventListener("click", async () => { $("#notifyBtn").click(); setTimeout(syncMenu, 400); });
+$("#m-mode").addEventListener("click", () => { closeGear(); $("#modeBtn").click(); });
+$("#e-more").addEventListener("click", () => { feedExpanded = !feedExpanded; renderEasyFeed(); });
+$("#e-help").addEventListener("click", () => {
+  const open = $("#e-explain").hidden;
+  $("#e-explain").hidden = !open; $("#e-help").setAttribute("aria-expanded", String(open));
+});
+
+/* ---------- perps: is the move led by spot buyers/sellers or by leverage? ----------
+   Perp trade feeds only (no perp books). Each venue reports the taker side, so we get aggressive
+   buying and selling in dollars, compared against spot's aggressive flow from the books above.
+   Each side's net push is scaled by its own normal 5-minute volume, because perps trade several
+   times more dollars than spot and would otherwise always "win". */
+const PERP_SYM = {
+  BTC: { krakenf: "PF_XBTUSD", okx: "BTC-USDT-SWAP", okxCt: 0.01, bybit: "BTCUSDT", hyper: "BTC" },
+  ETH: { krakenf: "PF_ETHUSD", okx: "ETH-USDT-SWAP", okxCt: 0.1,  bybit: "ETHUSDT", hyper: "ETH" },
+  SOL: { krakenf: "PF_SOLUSD", okx: "SOL-USDT-SWAP", okxCt: 1,    bybit: "SOLUSDT", hyper: "SOL" }
+};
+const mkPerp = name => ({ name, ws: null, status: "off", retry: 0, msg: "", last: 0, liveSince: 0 });
+const perps = {
+  krakenf: mkPerp("Kraken Futures"), okx: mkPerp("OKX"), bybit: mkPerp("Bybit"), hyper: mkPerp("Hyperliquid")
+};
+let perpSecs = new Map();     // unix second → { buy, sell } in dollars, all perp venues combined
+let perpMinutes = [];         // closed minutes: { t, buy, sell }
+let perpLastMin = null;
+let lead = null, leadCand = null;
+const leadAlerted = new Map();
+
+(function buildPerpChips() {
+  const box = $("#perpChips");
+  for (const [k, p] of Object.entries(perps)) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "chip"; b.id = "pv-" + k; b.setAttribute("aria-pressed", String(!!S.perps[k]));
+    const dot = document.createElement("span"); dot.className = "dot";
+    const st = document.createElement("span"); st.className = "st"; st.textContent = "off";
+    b.append(dot, p.name + " ", st);
+    b.addEventListener("click", () => {
+      S.perps[k] = !S.perps[k]; save();
+      if (S.perps[k]) { perps[k].retry = 0; connectPerp(k); } else disconnectPerp(k);
+      setPerpStatus(k, perps[k].status);
+    });
+    box.append(b);
+  }
+})();
+
+function setPerpStatus(k, status, msg) {
+  const p = perps[k];
+  p.status = status;
+  if (msg !== undefined) p.msg = msg;
+  const chip = $("#pv-" + k);
+  if (!chip) return;
+  chip.querySelector(".dot").className = "dot " + status;
+  chip.querySelector(".st").textContent = status;
+  chip.title = p.msg || "";
+  chip.setAttribute("aria-pressed", String(!!S.perps[k]));
+}
+function retryPerp(k) {
+  const p = perps[k], g = gen;
+  const wait = Math.min(60000, 2000 * 2 ** p.retry++);
+  setTimeout(() => { if (g === gen && S.perps[k] && !p.ws) connectPerp(k); }, wait);
+}
+function perpLive(k) {
+  const p = perps[k], now = Date.now();
+  p.last = now;
+  if (p.status !== "live") { p.liveSince = now; setPerpStatus(k, "live", ""); }
+  if (p.retry && now - p.liveSince > 60000) p.retry = 0;
+}
+// Shared socket plumbing for the perp venues; `ping` is sent every 20s where the exchange needs a keepalive.
+function openPerp(k, url, onOpen, onMsg, ping) {
+  const p = perps[k], g = gen;
+  setPerpStatus(k, p.retry ? "reconnecting" : "connecting");
+  let ws;
+  try { ws = new WebSocket(url); } catch (e) { setPerpStatus(k, "error", String(e)); return retryPerp(k); }
+  p.ws = ws;
+  ws.onopen = () => {
+    if (g !== gen) return ws.close();
+    onOpen(ws);
+    if (ping) ws._hb = setInterval(() => { try { ws.send(ping); } catch (_) {} }, 20000);
+  };
+  ws.onmessage = e => {
+    if (g !== gen || e.data === "pong") return;
+    let m; try { m = JSON.parse(e.data); } catch (_) { return; }
+    onMsg(m);
+  };
+  ws.onerror = () => { p.msg = "Connection failed. This exchange may block your region."; };
+  ws.onclose = e => {
+    clearInterval(ws._hb);
+    if (g !== gen || p.ws !== ws) return;
+    p.ws = null;
+    setPerpStatus(k, p.status === "live" ? "reconnecting" : "error", p.msg || `Closed (code ${e && e.code})`);
+    retryPerp(k);
+  };
+}
+function perpTrade(side, usd, t) {
+  if (!(usd > 0)) return;
+  const now = Date.now(), ts = t > 0 ? t : now;
+  if (now - ts > 120000) return;            // skip replayed history from a fresh subscription
+  const s = Math.floor(Math.min(ts, now) / 1000);
+  let b = perpSecs.get(s);
+  if (!b) { b = { buy: 0, sell: 0 }; perpSecs.set(s, b); }
+  b[side] += usd;
+}
+function connectPerp(k) {
+  const ps = PERP_SYM[S.sym];
+  if (k === "krakenf") return openPerp(k, "wss://futures.kraken.com/ws/v1", ws => {
+    ws.send(JSON.stringify({ event: "subscribe", feed: "trade", product_ids: [ps.krakenf] }));
+    ws.send(JSON.stringify({ event: "subscribe", feed: "heartbeat" }));
+    ws.send(JSON.stringify({ event: "subscribe", feed: "ticker", product_ids: [ps.krakenf] }));
+  }, m => {
+    if (m.feed === "heartbeat" && perps.krakenf.status === "live") perps.krakenf.last = Date.now();
+    if (m.feed === "ticker" && m.product_id === ps.krakenf) return oiTick(k, +m.openInterest);
+    if (m.feed !== "trade" || m.product_id !== ps.krakenf) return;
+    perpLive(k);
+    perpTrade(m.side === "buy" ? "buy" : "sell", +m.qty * +m.price, +m.time);
+  });
+  if (k === "okx") return openPerp(k, "wss://ws.okx.com:8443/ws/v5/public", ws => {
+    ws.send(JSON.stringify({ op: "subscribe", args: [{ channel: "trades", instId: ps.okx }, { channel: "open-interest", instId: ps.okx }] }));
+  }, m => {
+    if (m.event === "error") { perps.okx.msg = m.msg || "Subscription error"; return; }
+    if (m.arg && m.arg.channel === "open-interest" && Array.isArray(m.data)) { for (const d of m.data) oiTick(k, +d.oiCcy); return; }
+    if (!m.arg || m.arg.channel !== "trades" || !Array.isArray(m.data)) return;
+    perpLive(k);
+    for (const d of m.data) perpTrade(d.side === "buy" ? "buy" : "sell", +d.sz * ps.okxCt * +d.px, +d.ts);
+  }, "ping");
+  if (k === "bybit") return openPerp(k, "wss://stream.bybit.com/v5/public/linear", ws => {
+    ws.send(JSON.stringify({ op: "subscribe", args: ["publicTrade." + ps.bybit, "tickers." + ps.bybit] }));
+  }, m => {
+    if (m.topic === "tickers." + ps.bybit && m.data) { if (m.data.openInterest != null) oiTick(k, +m.data.openInterest); return; }
+    if (m.topic !== "publicTrade." + ps.bybit || !Array.isArray(m.data)) return;
+    perpLive(k);
+    for (const d of m.data) perpTrade(d.S === "Buy" ? "buy" : "sell", +d.v * +d.p, +d.T);
+  }, JSON.stringify({ op: "ping" }));
+  if (k === "hyper") return openPerp(k, "wss://api.hyperliquid.xyz/ws", ws => {
+    ws.send(JSON.stringify({ method: "subscribe", subscription: { type: "trades", coin: ps.hyper } }));
+    ws.send(JSON.stringify({ method: "subscribe", subscription: { type: "activeAssetCtx", coin: ps.hyper } }));
+  }, m => {
+    if (m.channel === "activeAssetCtx" && m.data && m.data.coin === ps.hyper && m.data.ctx) return oiTick(k, +m.data.ctx.openInterest);
+    if (m.channel !== "trades" || !Array.isArray(m.data)) return;
+    perpLive(k);
+    for (const d of m.data) if (d.coin === ps.hyper) perpTrade(d.side === "B" ? "buy" : "sell", +d.sz * +d.px, +d.time);
+  }, JSON.stringify({ method: "ping" }));
+}
+function disconnectPerp(k) {
+  const p = perps[k];
+  if (p.ws) { try { clearInterval(p.ws._hb); p.ws.onclose = null; p.ws.close(); } catch (e) {} }
+  p.ws = null;
+  setPerpStatus(k, "off", "");
+}
+function startPerps() {
+  for (const k of Object.keys(perps)) {
+    disconnectPerp(k);
+    perps[k].retry = 0;
+    if (S.perps[k]) connectPerp(k);
+  }
+}
+function resetLead() {
+  perpSecs = new Map(); perpMinutes = []; perpLastMin = null; lead = null; leadCand = null;
+}
+function perpFlow(t0, t1) {
+  const f = { buy: 0, sell: 0 };
+  for (const [s, b] of perpSecs) { const t = s * 1000; if (t >= t0 && t < t1) { f.buy += b.buy; f.sell += b.sell; } }
+  return f;
+}
+
+// Who drove the last 5 minutes: each side's net aggressive flow in the direction price moved,
+// as a share of its own normal 5-minute volume.
+function computeLead(c) {
+  const now = c.t, W = 300000;
+  const live = Object.keys(perps).filter(k => S.perps[k] && perps[k].status === "live");
+  if (!live.length) return { kind: "noperp" };
+  const ready = Math.min(minuteBars.length, perpMinutes.length);
+  if (ready < 5) return { kind: "warming", minutes: ready };
+  const sf = flowStats(now - W, now + 1), pf = perpFlow(now - W, now + 1);
+  const sBase = Math.max(1, median(minuteBars.slice(-60).map(b => b.buy + b.sell)) * 5);
+  const pBase = Math.max(1, median(perpMinutes.slice(-60).map(b => b.buy + b.sell)) * 5);
+  const sN = (sf.buy - sf.sell) / sBase, pN = (pf.buy - pf.sell) / pBase;
+  const m0 = midAt(now - W), dp = m0 ? (c.mid - m0) / m0 * 100 : 0, typ = typicalMove();
+  const dir = dp >= 0.3 * typ ? 1 : dp <= -0.3 * typ ? -1 : 0;
+  const ev = { sf, pf, sN, pN, dp, typ, dir, venues: live.length };
+  if (dir === 0) return { kind: "flat", share: 0.5, ev };
+  const sp = Math.max(0, dir * sN), pp = Math.max(0, dir * pN);
+  ev.spotAgainst = dir * sN <= -0.15;
+  ev.perpAgainst = dir * pN <= -0.15;
+  if (sp + pp < 0.12) return { kind: "unclear", share: 0.5, ev };
+  const share = sp / (sp + pp);
+  return { kind: share >= 0.62 ? "spot" : share <= 0.38 ? "perp" : "both", share, ev };
+}
+
+function updateLead(c) {
+  const now = c.t, m = Math.floor(now / 60000);
+  if (perpLastMin == null) perpLastMin = m;
+  if (m !== perpLastMin) {
+    const f = perpFlow(perpLastMin * 60000, m * 60000);
+    // only count minutes where a perp feed was actually live, so outages don't drag "normal" to zero
+    if (Object.keys(perps).some(k => S.perps[k] && perps[k].status === "live")) {
+      perpMinutes.push({ t: perpLastMin * 60000, buy: f.buy, sell: f.sell });
+      if (perpMinutes.length > 120) perpMinutes.shift();
+    }
+    perpLastMin = m;
+    for (const s of perpSecs.keys()) if (s * 1000 < now - 1200000) perpSecs.delete(s);
+  }
+  for (const [k, p] of Object.entries(perps))
+    if (S.perps[k] && p.status === "live" && now - p.last > 180000) setPerpStatus(k, "stale", "No trades for 3 minutes");
+
+  const n = computeLead(c);
+  if (!lead || n.kind === lead.kind || lead.kind === "warming" || lead.kind === "noperp") {
+    const same = lead && n.kind === lead.kind;
+    const shareEMA = same && n.share != null ? lead.shareEMA * 0.85 + n.share * 0.15 : (n.share ?? 0.5);
+    const changed = !same;
+    lead = { ...n, shareEMA, since: same ? lead.since : now, alerted: same && lead.alerted };
+    leadCand = null;
+    if (changed) leadAlerts();
+  } else {
+    if (!leadCand || leadCand.kind !== n.kind) leadCand = { kind: n.kind, since: now };
+    if (now - leadCand.since >= 15000) {
+      lead = { ...n, shareEMA: n.share ?? 0.5, since: now, alerted: false };
+      leadCand = null;
+      leadAlerts();
+    } else {
+      lead = { ...lead, ev: n.ev || lead.ev };   // keep the label, refresh the numbers
+    }
+  }
+  c.lk = lead.kind;
+  renderLead();
+  updateOI(c);
+}
+
+function leadAlerts() {
+  const L = lead, e = L.ev;
+  if (!e || !e.dir || L.alerted) return;
+  if (L.kind !== "spot" && L.kind !== "perp") return;
+  if (Math.abs(e.dp) < e.typ) return;                 // only on a real move, at least a normal 5-minute range
+  const key = L.kind + "|" + e.dir;
+  if ((leadAlerted.get(key) || 0) > Date.now() - 600000) return;
+  leadAlerted.set(key, Date.now());
+  L.alerted = true;
+  const d = describeLead(L), up = e.dir > 0;
+  if (L.kind === "perp")
+    fire("lead", e.spotAgainst ? "warn" : "info",
+      `Perp-led ${up ? "pump" : "drop"}${e.spotAgainst ? `, spot ${up ? "selling" : "buying"} into it` : ""}`, d.sub, undefined,
+      { title: d.easyTitle, body: d.easyBody, important: !!e.spotAgainst });
+  else
+    fire("lead", "info", `Spot-led ${up ? "rise" : "drop"}`, d.sub, undefined, { title: d.easyTitle, body: d.easyBody, important: false });
+}
+
+const signedUsd = v => (v >= 0 ? "+" : "−") + fmtUsd(Math.abs(v));
+function describeLead(L) {
+  if (!L) return { label: "–", sub: "Connecting to perp trades…" };
+  if (L.kind === "noperp") return { label: "No perp data", sub: "No perp feed is live. They may be blocked in your region." };
+  if (L.kind === "warming") return { label: "Warming up", sub: `Needs 5 minutes of trades (${L.minutes}/5)` };
+  const e = L.ev, sNet = e.sf.buy - e.sf.sell, pNet = e.pf.buy - e.pf.sell;
+  const pct = (e.dp >= 0 ? "+" : "−") + Math.abs(e.dp).toFixed(2) + "%";
+  let sub = `Price ${pct} · spot net ${signedUsd(sNet)} · perps net ${signedUsd(pNet)}`;
+  if (e.spotAgainst) sub += ` · spot ${e.dir > 0 ? "selling" : "buying"} into it`;
+  if (e.perpAgainst) sub += ` · perps fighting it (squeeze fuel)`;
+  const up = e.dir > 0, mv = up ? "rise" : "drop";
+  const labels = { flat: "No clear move", unclear: "Mixed", spot: "Spot-led", perp: "Perp-led", both: "Both" };
+  const out = { label: labels[L.kind] || "–", cls: L.kind === "spot" ? "spot" : L.kind === "perp" ? "perp" : "", sub };
+  if (L.kind === "spot") {
+    out.easyTitle = `Real ${up ? "buyers" : "sellers"} are driving this ${mv}`;
+    out.easyBody = `Spot traders, who don't use leverage, are doing most of the ${up ? "buying" : "selling"}${e.perpAgainst ? " while perp traders bet the other way" : ""}. Moves led by spot tend to hold better.`;
+  } else if (L.kind === "perp") {
+    out.easyTitle = `Leverage is driving this ${mv}`;
+    out.easyBody = `Most of the push is coming from perp traders using leverage${e.spotAgainst ? `, while spot traders are ${up ? "selling" : "buying"}` : ""}. Moves like this fade or reverse more often.`;
+  } else if (L.kind === "both") {
+    out.easyTitle = `Spot and leverage are both behind this ${mv}`;
+    out.easyBody = "Spot and perp traders are pushing the same way.";
+  }
+  return out;
+}
+
+function renderLead() {
+  const d = describeLead(lead);
+  const v = $("#s-lead");
+  v.textContent = d.label; v.className = "v " + (d.cls || "");
+  const share = lead && lead.ev && (lead.kind === "spot" || lead.kind === "perp" || lead.kind === "both") ? lead.shareEMA : 0.5;
+  $("#s-leadsp").style.width = Math.round(share * 100) + "%";
+  $("#s-leadpp").style.width = Math.round((1 - share) * 100) + "%";
+  $("#s-leadsub").textContent = d.sub;
+  $("#s-leadsub").title = d.sub;
+  const el = $("#e-lead");
+  const show = !!d.easyTitle && mstate && mstate.kind !== "quiet" && mstate.kind !== "warming";
+  el.hidden = !show;
+  if (show) {
+    el.dataset.k = lead.kind;
+    $("#e-leadt").textContent = d.easyTitle + ".";
+    $("#e-leads").textContent = d.easyBody;
+  }
+}
+
+/* ---------- open interest: are positions opening or closing? ----------
+   OI is counted in coins, not dollars (dollar OI rises with price alone), and summed across the perp venues.
+   Changes are measured per venue, using only venues present at both ends, so a venue connecting or dropping
+   out doesn't look like a flood of new positions. ΔOI only means something next to price:
+   up + OI up = new longs, up + OI down = shorts covering, down + OI down = longs flushing, down + OI up = new shorts. */
+const OI_STEP = 10000, OI_KEEP = 25 * 3600000;
+const OI_NORM_FALLBACK = { BTC: 0.15, ETH: 0.2, SOL: 0.3 };   // typical |5-min OI change| in %, until learned from the feed
+let oiNow = {};          // venue → { v: coins, t }
+let oiHist = [];         // { t, v: { venue: coins } } every 10s, kept 25h
+let oiNormBuf = [];      // recent |5-min change| in %, the last hour
+let oiRead = null, oiCand = null;
+let oiBybit = { sym: null, m5: [], m15: [], tried: 0, busy: false };   // Bybit OI history, for the 1h/4h/day reads
+const oiAlerted = new Map();
+
+function oiTick(k, v) { if (v > 0 && isFinite(v)) oiNow[k] = { v, t: Date.now() }; }
+function resetOI() {
+  oiNow = {}; oiHist = []; oiNormBuf = []; oiRead = null; oiCand = null;
+  oiBybit = { sym: null, m5: [], m15: [], tried: 0, busy: false };
+}
+function oiNorm() {
+  return oiNormBuf.length >= 90 ? Math.max(0.03, median(oiNormBuf)) : (OI_NORM_FALLBACK[S.sym] || 0.2);
+}
+function oiAt(t) {           // last sample at or before t
+  let lo = 0, hi = oiHist.length - 1, ans = -1;
+  while (lo <= hi) { const m = (lo + hi) >> 1; if (oiHist[m].t <= t) { ans = m; lo = m + 1; } else hi = m - 1; }
+  return ans < 0 ? null : oiHist[ans];
+}
+function oiDelta(from, to) {
+  const a = oiAt(from), b = oiAt(to);
+  if (!a || !b || a === b || from - a.t > 60000) return null;
+  let d = 0, base = 0, n = 0;
+  for (const k in b.v) if (a.v[k] > 0) { d += b.v[k] - a.v[k]; base += a.v[k]; n++; }
+  if (!n || !(base > 0)) return null;
+  return { d, pct: d / base * 100, venues: n, base, src: "live" };
+}
+function oiKind(dir, oiDir) {
+  if (!oiDir) return "none";
+  if (dir > 0) return oiDir > 0 ? "longsIn" : "shortsCover";
+  if (dir < 0) return oiDir > 0 ? "shortsIn" : "longsOut";
+  return oiDir > 0 ? "build" : "unwind";
+}
+const OI_TONE = { longsIn: "bull", shortsCover: "bull", longsOut: "bear", shortsIn: "bear" };
+
+function computeOI(c) {
+  const live = Object.keys(oiNow).filter(k => S.perps[k] && c.t - oiNow[k].t < 90000);
+  if (!live.length) return { kind: "nodata" };
+  const W = 300000, D = oiDelta(c.t - W, c.t);
+  if (!D) return { kind: "warming", secs: oiHist.length ? Math.round((c.t - oiHist[0].t) / 1000) : 0 };
+  const norm = oiNorm(), z = D.pct / norm;
+  const m0 = midAt(c.t - W), dp = m0 ? (c.mid - m0) / m0 * 100 : 0, typ = typicalMove();
+  const dir = dp >= 0.5 * typ ? 1 : dp <= -0.5 * typ ? -1 : 0;
+  return { kind: oiKind(dir, z >= 2 ? 1 : z <= -2 ? -1 : 0), D, z, dp, dir, norm, big: Math.abs(z) >= 4 };
+}
+
+function updateOI(c) {
+  const now = c.t, last = oiHist[oiHist.length - 1];
+  if (!last || now - last.t >= OI_STEP) {
+    const v = {};
+    for (const k in oiNow) if (S.perps[k] && now - oiNow[k].t < 90000) v[k] = oiNow[k].v;
+    if (Object.keys(v).length) {
+      oiHist.push({ t: now, v });
+      while (oiHist.length && oiHist[0].t < now - OI_KEEP) oiHist.shift();
+      const d5 = oiDelta(now - 300000, now);
+      if (d5) { oiNormBuf.push(Math.abs(d5.pct)); if (oiNormBuf.length > 360) oiNormBuf.shift(); }
+    }
+  }
+  preloadBybitOI();
+  const n = computeOI(c);
+  // a new label has to hold 15 seconds before it replaces the old one, like the lead read
+  if (!oiRead || n.kind === oiRead.kind || oiRead.kind === "warming" || oiRead.kind === "nodata") { oiRead = n; oiCand = null; }
+  else {
+    if (!oiCand || oiCand.kind !== n.kind) oiCand = { kind: n.kind, since: now };
+    if (now - oiCand.since >= 15000) { oiRead = n; oiCand = null; }
+  }
+  oiAlerts(c);
+  renderOI();
+}
+
+const fmtCoins = v => Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: Math.abs(v) >= 100 ? 0 : 1 }) + " " + S.sym;
+const sgnPct = v => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(2) + "%";
+
+function oiAlerts(c) {
+  // 1) Forced closing: open interest drops hard in 2 minutes while price moves fast. Liquidations.
+  const W = 120000, D = oiDelta(c.t - W, c.t), m0 = midAt(c.t - W);
+  if (D && m0) {
+    const dp = (c.mid - m0) / m0 * 100, typ = typicalMove();
+    const need = Math.max(3 * oiNorm() * Math.sqrt(W / 300000), 0.25);
+    if (D.pct <= -need && Math.abs(dp) >= 0.6 * typ) {
+      const up = dp > 0, key = up ? "squeeze" : "flush";
+      if ((oiAlerted.get(key) || 0) <= c.t - 600000) {
+        oiAlerted.set(key, c.t);
+        const p = Math.abs(D.pct).toFixed(2), mv = Math.abs(dp).toFixed(2);
+        const detail = `Price ${up ? "+" : "−"}${mv}% · OI −${p}% (−${fmtCoins(D.d)}) across ${D.venues} venue${D.venues === 1 ? "" : "s"}`;
+        if (up) fire("oi", "warn", `Short squeeze: OI −${p}% in 2 min`, detail, undefined, {
+          title: "Shorts are being squeezed",
+          body: `Price jumped ${mv}% in 2 minutes while ${p}% of open positions closed, so shorts are being forced out. Squeezes often stall once the forced buying is done.`,
+          important: true });
+        else fire("oi", "warn", `Liquidation flush: OI −${p}% in 2 min`, detail, undefined, {
+          title: "Longs are being flushed",
+          body: `Price dropped ${mv}% in 2 minutes while ${p}% of open positions closed, so longs are being liquidated. Flushes often mark the end of a drop: watch for buyers absorbing.`,
+          important: true });
+      }
+    }
+  }
+  // 2) Quiet build-up: lots of new positions with price going nowhere. Fuel for the next move.
+  const R = oiRead;
+  if (R && R.kind === "build" && R.big && (oiAlerted.get("build") || 0) <= c.t - 900000) {
+    oiAlerted.set("build", c.t);
+    fire("oi", "info", `Positions building: OI ${sgnPct(R.D.pct)} in 5 min, price flat`,
+      `OI +${fmtCoins(R.D.d)} · ${Math.abs(R.z).toFixed(1)}× a normal 5-minute change · price ${sgnPct(R.dp)}`, undefined, {
+      title: "Positions are building quietly",
+      body: `Open positions rose ${Math.abs(R.D.pct).toFixed(2)}% in 5 minutes while price barely moved. A bigger move often follows once one side breaks.`,
+      important: false });
+  }
+}
+
+const OI_TXT = {
+  longsIn:     ["New longs piling in",  "New longs are piling in",        "Price is rising and new leveraged positions are opening. That fuels the move, but those longs get flushed if it stalls."],
+  shortsCover: ["Shorts covering",      "Shorts are closing out",         "Price is rising while open positions shrink, so shorts are buying back. Squeezes move fast but can run out once the covering is done."],
+  longsOut:    ["Longs flushing",       "Longs are getting flushed",      "Price is falling while positions close, so longs are being liquidated or bailing. Drops like this often end once the forced selling is done."],
+  shortsIn:    ["New shorts pressing",  "New shorts are pressing",        "Price is falling and new short bets are opening. If the drop stalls, those shorts become squeeze fuel."],
+  build:       ["Positions building",   "Positions are building quietly", "Traders are opening new positions without moving price. A bigger move often follows once one side breaks."],
+  unwind:      ["Positions unwinding",  "Traders are closing positions",  "Leverage is leaving the market without much price change. Expect calmer moves for now."],
+  none:        ["No big change",        "",                               ""]
+};
+function describeOI(R) {
+  if (!R) return { label: "–", sub: "Connecting to open interest…" };
+  if (R.kind === "nodata") return { label: "No OI data", sub: "No perp venue is sending open interest. They may be blocked in your region." };
+  if (R.kind === "warming") return { label: "Warming up", sub: `Needs 5 minutes of open interest (${Math.min(5, Math.floor(R.secs / 60))}/5)` };
+  const t = OI_TXT[R.kind], D = R.D;
+  const sub = `OI ${sgnPct(D.pct)} (${D.d >= 0 ? "+" : "−"}${fmtCoins(D.d)}) · ${Math.abs(R.z).toFixed(1)}× normal · price ${sgnPct(R.dp)} · ${D.venues} venue${D.venues === 1 ? "" : "s"}`;
+  const tone = OI_TONE[R.kind] || "";
+  return { label: t[0], cls: tone === "bull" ? "bid" : tone === "bear" ? "ask" : "", tone, sub, easyTitle: t[1], easyBody: t[2] };
+}
+function renderOI() {
+  const d = describeOI(oiRead);
+  const v = $("#s-oi"); v.textContent = d.label; v.className = "v " + (d.cls || "");
+  $("#s-oisub").textContent = d.sub; $("#s-oisub").title = d.sub;
+  const el = $("#e-oi"), show = !!d.easyTitle;
+  el.hidden = !show;
+  if (show) { el.dataset.k = d.tone; $("#e-oit").textContent = d.easyTitle + "."; $("#e-ois").textContent = d.easyBody; }
+}
+
+// Bybit publishes open-interest history; it covers the 1h/4h/day reads until this page has seen enough itself.
+async function preloadBybitOI() {
+  const s = S.sym, B = oiBybit, now = Date.now();
+  if (B.busy || now - B.tried < (B.sym === s ? 600000 : 60000)) return;
+  B.busy = true; B.tried = now;
+  const get = async iv => {
+    const r = await fetch(`https://api.bybit.com/v5/market/open-interest?category=linear&symbol=${PERP_SYM[s].bybit}&intervalTime=${iv}&limit=200`);
+    const j = await r.json();
+    return ((j && j.result && j.result.list) || []).map(x => ({ t: +x.timestamp, v: +x.openInterest })).filter(x => x.v > 0).sort((a, b) => a.t - b.t);
+  };
+  try {
+    const [m5, m15] = await Promise.all([get("5min"), get("15min")]);
+    if (s === S.sym && oiBybit === B && (m5.length || m15.length)) { B.sym = s; B.m5 = m5; B.m15 = m15; }
+  } catch (e) { /* the bigger-picture reads fall back to what this page has seen */ }
+  finally { B.busy = false; }
+  if (HZ[S.horizon]) renderHorizon();
+}
+// Open-interest change over a horizon: all live venues if this page has been open long enough, else Bybit's history.
+function hzOI(from, to) {
+  if (oiHist.length && oiHist[0].t <= from + 60000) { const D = oiDelta(from, to); if (D) return D; }
+  const B = oiBybit;
+  if (B.sym !== S.sym) return null;
+  const arr = to - from > 6 * 3600000 ? B.m15 : B.m5;
+  if (!arr.length || arr[0].t > from + 900000) return null;
+  let a = arr[0];
+  for (const p of arr) { if (p.t <= from) a = p; else break; }
+  const live = oiNow.bybit && to - oiNow.bybit.t < 90000;
+  const endV = live ? oiNow.bybit.v : arr[arr.length - 1].v;
+  if (!live && to - arr[arr.length - 1].t > 1800000) return null;
+  return { d: endV - a.v, pct: (endV - a.v) / a.v * 100, venues: 1, base: a.v, src: "bybit" };
+}
+
+/* ---------- market state: absorption, control, accumulation, distribution ----------
+   Effort vs result. Effort = aggressive buying or selling (from trades). Result = how far price moved.
+   Heavy effort with little result means someone on the other side is absorbing it. */
+const TYPICAL_5M = { BTC: 0.12, ETH: 0.18, SOL: 0.25 };   // % fallback until there's enough history
+let minuteBars = [], lastMinute = null;
+let mstate = null, mlong = null, cand = null;
+let stateHistory = [];   // every confirmed change, kept for the future recorder
+let shortHits = [];      // [t, kind, level], once per minute while absorption is being called
+const absAlerted = new Map();
+const STRENGTH = ["", "weak", "weak", "moderate", "strong", "strong", "strong"];
+const median = a => { if (!a.length) return 0; const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
+
+function flowStats(t0, t1) {
+  const f = { buy: 0, sell: 0, buyQ: 0, sellQ: 0 };
+  for (const b of bubbles) {
+    if (b.t < t0 || b.t >= t1) continue;
+    if (b.side === "buy") { f.buy += b.notional; f.buyQ += b.qty; } else { f.sell += b.notional; f.sellQ += b.qty; }
+  }
+  return f;
+}
+function midAt(t) {
+  for (const c of cols) if (c.t >= t) return c.mid;
+  return cols.length ? cols[0].mid : null;
+}
+function typicalMove() {
+  if (minuteBars.length < 15) return TYPICAL_5M[S.sym];
+  const v = [];
+  for (let i = 5; i < minuteBars.length; i++) v.push(Math.abs(minuteBars[i].mid - minuteBars[i - 5].mid) / minuteBars[i].mid * 100);
+  return Math.max(TYPICAL_5M[S.sym] * 0.5, median(v));   // a very calm hour can't shrink "normal" to nothing
+}
+
+function computeShort(c) {
+  const now = c.t, W = 300000;
+  if (minuteBars.length < 5) return { kind: "warming", score: 0, minutes: minuteBars.length };
+  const f = flowStats(now - W, now + 1), vol = f.buy + f.sell;
+  const base = Math.max(1, median(minuteBars.slice(-60).map(b => b.buy + b.sell)) * 5);
+  const vRel = vol / base, d = vol > 0 ? (f.buy - f.sell) / vol : 0;
+  const m0 = midAt(now - W), dp = m0 ? (c.mid - m0) / m0 * 100 : 0, typ = typicalMove();
+  const ev = { f, vRel, d, dp, typ, bidAbs: 0, askAbs: 0, bidRef: 0, askRef: 0, bidEaten: 0, askEaten: 0, bidWall: null, askWall: null };
+  const wallTotals = { bid: new Map(), ask: new Map() };
+  for (const b of bubbles) {
+    if (b.t < now - W || !b.hit) continue;
+    const s = b.hit.side;
+    if (s === "bid") ev.bidAbs += b.notional; else ev.askAbs += b.notional;
+    wallTotals[s].set(b.hit.price, (wallTotals[s].get(b.hit.price) || 0) + b.notional);
+  }
+  for (const s of ["bid", "ask"]) {
+    let best = null, bv = 0;
+    for (const [p, v] of wallTotals[s]) if (v > bv) { bv = v; best = p; }
+    ev[s + "Wall"] = best;
+  }
+  for (const r of ribbons) {
+    for (const [t, w] of r.events) if (w === "refill" && t >= now - W) ev[r.side + "Ref"]++;
+    if (r.how === "eaten" && r.end >= now - W) ev[r.side + "Eaten"]++;
+  }
+  const out = (kind, score, level) => ({ kind, score: Math.min(6, score), strength: STRENGTH[Math.min(6, score)], level, ev });
+
+  if (vol === 0 || vRel < 0.6) return out("quiet", 0, null);
+  // Effort vs result: the bigger and more one-sided the push, the further price "should" have moved.
+  // ratio = how much of that expected move actually happened, in the direction of the push.
+  const expected = typ * Math.max(1, vRel * Math.abs(d) * 1.5);
+  const moved = d < 0 ? -dp : dp;
+  const ratio = moved / expected;
+  ev.expected = expected; ev.ratio = ratio;
+  if (d <= -0.2 && vRel >= 1.3 && ratio < 0.35) {
+    const s = 1 + (vRel >= 2) + (d <= -0.35) + (ratio < 0.12) + (ev.bidAbs >= 0.15 * f.sell || ev.bidRef > 0);
+    return out("sellAbs", s, ev.bidWall ?? (f.sellQ ? f.sell / f.sellQ : c.mid));
+  }
+  if (d >= 0.2 && vRel >= 1.3 && ratio < 0.35) {
+    const s = 1 + (vRel >= 2) + (d >= 0.35) + (ratio < 0.12) + (ev.askAbs >= 0.15 * f.buy || ev.askRef > 0);
+    return out("buyAbs", s, ev.askWall ?? (f.buyQ ? f.buy / f.buyQ : c.mid));
+  }
+  if (d >= 0.15 && ratio >= 0.7 && dp >= 0.6 * typ) {
+    const s = 1 + (vRel >= 1.5) + (dp >= 1.5 * typ) + (ev.askEaten > 0) + (d >= 0.3);
+    return out("buyCtl", s, null);
+  }
+  if (d <= -0.15 && ratio >= 0.7 && dp <= -0.6 * typ) {
+    const s = 1 + (vRel >= 1.5) + (dp <= -1.5 * typ) + (ev.bidEaten > 0) + (d <= -0.3);
+    return out("sellCtl", s, null);
+  }
+  return out("balanced", 0, null);
+}
+
+function computeLong(c) {
+  const bars = minuteBars.slice(-30);
+  if (bars.length < 20) return null;
+  const mids = bars.map(b => b.mid).concat(c.mid);
+  const hi = Math.max(...mids), lo = Math.min(...mids), rangePct = (hi - lo) / c.mid * 100, typ = typicalMove();
+  if (rangePct > 5 * typ) return null;   // trending, not ranging
+  const recent = shortHits.filter(h => h[0] >= c.t - 30 * 60000);
+  const pos = lv => (lv - lo) / ((hi - lo) || 1);
+  const sa = recent.filter(h => h[1] === "sellAbs"), ba = recent.filter(h => h[1] === "buyAbs");
+  const saLow = sa.filter(h => pos(h[2]) <= 0.5).length, baHigh = ba.filter(h => pos(h[2]) >= 0.5).length;
+  const b0 = bars[0], now = lastStats || { bD: 0, aD: 0 };
+  const bidTrend = b0.bD ? (now.bD - b0.bD) / b0.bD : 0, askTrend = b0.aD ? (now.aD - b0.aD) / b0.aD : 0;
+  const ev = { rangePct, saLow, baHigh, bidTrend, askTrend };
+  if (saLow >= 3 && saLow >= 2 * ba.length) {
+    const s = 1 + (saLow >= 5) + (bidTrend >= 0.1) + (askTrend <= -0.1) + 1;
+    return { kind: "accum", score: s, strength: STRENGTH[Math.min(6, s)], ev };
+  }
+  if (baHigh >= 3 && baHigh >= 2 * sa.length) {
+    const s = 1 + (baHigh >= 5) + (askTrend >= 0.1) + (bidTrend <= -0.1) + 1;
+    return { kind: "dist", score: s, strength: STRENGTH[Math.min(6, s)], ev };
+  }
+  return null;
+}
+
+function updateMarketState(c) {
+  const now = c.t, m = Math.floor(now / 60000);
+  if (lastMinute == null) lastMinute = m;
+  if (m !== lastMinute) {
+    const f = flowStats(lastMinute * 60000, m * 60000);
+    minuteBars.push({ t: lastMinute * 60000, mid: c.mid, buy: f.buy, sell: f.sell, bD: lastStats?.bD || 0, aD: lastStats?.aD || 0 });
+    hzMinutes.push({ t: lastMinute * 60000, buy: f.buy, sell: f.sell });
+    if (hzMinutes.length > 1440) hzMinutes.shift();
+    if (minuteBars.length > 120) minuteBars.shift();
+    if (mstate && (mstate.kind === "sellAbs" || mstate.kind === "buyAbs")) shortHits.push([now, mstate.kind, mstate.level]);
+    shortHits = shortHits.filter(h => h[0] >= now - 3600000);
+    lastMinute = m;
+  }
+  const nc = computeShort(c);
+  if (!mstate || nc.kind === mstate.kind) {
+    // smooth the strength so the label doesn't flicker between moderate and strong
+    const same = mstate && nc.kind === mstate.kind;
+    const sEMA = same ? mstate.sEMA * 0.9 + nc.score * 0.1 : nc.score;
+    const shown = Math.round(sEMA);
+    mstate = { ...nc, score: shown, strength: STRENGTH[Math.min(6, shown)], rawScore: nc.score, sEMA, since: same ? mstate.since : now, alerted: same && mstate.alerted };
+    cand = null;
+  } else {
+    if (!cand || cand.kind !== nc.kind) cand = { kind: nc.kind, since: now };
+    // Hold the current call steady: a new state has to persist before the label changes.
+    const need = mstate.kind === "warming" ? 0 : (nc.kind === "quiet" || nc.kind === "balanced") ? 20000 : 10000;
+    if (now - cand.since >= need) {
+      mstate = { ...nc, rawScore: nc.score, sEMA: nc.score, since: now, alerted: false };
+      cand = null;
+      stateHistory.push({ t: now, kind: nc.kind, strength: nc.strength, level: nc.level ?? null, mid: c.mid });
+      if (stateHistory.length > 3000) stateHistory.shift();
+      if (nc.kind === "sellAbs" || nc.kind === "buyAbs") shortHits.push([now, nc.kind, nc.level]);
+    }
+  }
+  const prevLong = mlong?.kind;
+  mlong = computeLong(c);
+  stateAlerts(prevLong);
+  c.sk = mstate.kind; c.ss = mstate.score;
+  renderState(c);
+}
+
+const TONE = { sellAbs: "bull", buyCtl: "bull", accum: "bull", buyAbs: "bear", sellCtl: "bear", dist: "bear" };
+function describeShort(st) {
+  const e = st.ev, u = fmtUsd, lv = st.level != null ? "$" + fmtPx(st.level) : "";
+  const pct = v => Math.abs(v).toFixed(2) + "%";
+  const held = e && (Math.abs(e.dp) < 0.03 ? "price barely moved"
+    : (st.kind === "sellAbs" && e.dp > 0) || (st.kind === "buyAbs" && e.dp < 0) ? `price still went the other way (${e.dp > 0 ? "+" : "−"}${pct(e.dp)})`
+    : `price moved only ${pct(e.dp)}, about ${Math.max(1, Math.round((e.ratio || 0) * 100))}% of what that much ${st.kind === "sellAbs" ? "selling" : "buying"} usually does`);
+  const vol = e ? `${e.vRel.toFixed(1)}× normal volume` : "";
+  switch (st.kind) {
+    case "warming": return { title: "Learning what normal looks like…", body: `It needs about 5 minutes of live trades before it can tell unusual activity apart (${st.minutes} of 5 so far).` };
+    case "quiet": return { title: "Quiet right now", body: `Trading is lighter than usual (${vol}). Nothing worth reading into.` };
+    case "balanced": return { title: "No clear side right now", body: "Buying and selling are roughly matched, and the effort on either side isn't standing out." };
+    case "sellAbs": case "buyAbs": {
+      const sell = st.kind === "sellAbs", cm = cols.length ? cols[cols.length - 1].mid : st.level;
+      const loc = locationOf(st.level, sell ? "bid" : "ask", cm);
+      const at = loc.where ? `at ${loc.where}` : `near ${lv}`;
+      const brief = Math.abs(e.dp) < 0.03 || e.ratio < 0.2 ? "price barely moved" : `price moved only ${pct(e.dp)}`;
+      const body = sell
+        ? `${u(e.f.sell)} was sold aggressively in 5 minutes, but ${brief}. Someone is buying everything that gets sold${loc.where ? `, right at ${loc.where}` : ""}.`
+        : `${u(e.f.buy)} was bought aggressively in 5 minutes, but ${brief}. Someone is selling into every push${loc.where ? `, right at ${loc.where}` : ""}.`;
+      return { title: `${sell ? "Sellers" : "Buyers"} are being absorbed ${at}`, body, loc };
+    }
+    case "buyCtl": return { title: "Buyers are in control", body: `${u(e.f.buy)} bought vs ${u(e.f.sell)} sold in 5 min and price rose ${pct(e.dp)}. The buying is working${e.askEaten ? `, and ${e.askEaten} sell wall${e.askEaten > 1 ? "s" : ""} got eaten` : ""}.` };
+    case "sellCtl": return { title: "Sellers are in control", body: `${u(e.f.sell)} sold vs ${u(e.f.buy)} bought in 5 min and price fell ${pct(e.dp)}. The selling is working${e.bidEaten ? `, and ${e.bidEaten} buy wall${e.bidEaten > 1 ? "s" : ""} got eaten` : ""}.` };
+  }
+  return { title: "", body: "" };
+}
+function describeLong(L) {
+  if (!L) return null;
+  const e = L.ev, r = e.rangePct.toFixed(2) + "%";
+  if (L.kind === "accum") return { title: "Accumulation pattern · last 30 min",
+    body: `Price stayed in a ${r} range while selling got absorbed near the lows in ${e.saLow} of the last 30 minutes.${e.bidTrend >= 0.1 ? ` Bid depth is up ${(e.bidTrend * 100).toFixed(0)}%.` : ""}` };
+  return { title: "Distribution pattern · last 30 min",
+    body: `Price stayed in a ${r} range while buying got absorbed near the highs in ${e.baHigh} of the last 30 minutes.${e.bidTrend <= -0.1 ? ` Bid depth is down ${(-e.bidTrend * 100).toFixed(0)}%.` : ""}` };
+}
+
+function stateAlerts(prevLong) {
+  const st = mstate;
+  if ((st.kind === "sellAbs" || st.kind === "buyAbs") && st.score >= 4 && !st.alerted) {
+    st.alerted = true;
+    const key = st.kind + "|" + (st.level != null ? Math.round(st.level / (sym.bucket * 3)) : "");
+    if ((absAlerted.get(key) || 0) > Date.now() - 600000) return;
+    absAlerted.set(key, Date.now());
+    const d = describeShort(st);
+    fire("absorption", "warn", d.title + " (strong)", d.body, st.level, { title: d.title, body: d.body, important: false });
+  }
+  if (mlong && mlong.kind !== prevLong) {
+    const d = describeLong(mlong);
+    fire("pattern", "warn", d.title, d.body, undefined, { title: d.title, body: d.body, important: false });
+  }
+}
+
+function setStateEl(root, titleEl, chipEl, bodyEl, st, d) {
+  root.dataset.tone = TONE[st.kind] || "neutral";
+  titleEl.textContent = d.title;
+  chipEl.textContent = st.strength || "";
+  chipEl.hidden = !st.strength;
+  if (bodyEl) bodyEl.textContent = d.body;
+}
+function renderState(c) {
+  if (!mstate) return;
+  c = c || cols[cols.length - 1];
+  const d = describeShort(mstate), L = describeLong(mlong);
+  setStateEl($("#e-state"), $("#e-stitle"), $("#e-schip"), $("#e-sbody"), mstate, d);
+  const locEl = $("#e-sloc");
+  locEl.textContent = "";
+  locEl.hidden = !d.loc;
+  if (d.loc) for (const t of d.loc.chips) { const sp = document.createElement("span"); sp.textContent = t; locEl.append(sp); }
+  const fr = c && mstate.kind !== "warming" ? fastRead(c) : null;
+  $("#e-sfast").hidden = !fr;
+  if (fr) { $("#e-sfast").dataset.dir = fr.dir; $("#e-sarr").textContent = fr.dir > 0 ? "↑" : fr.dir < 0 ? "↓" : "→"; $("#e-sfastt").textContent = fr.text; }
+  if (c) renderDetails(c);
+  const lEl = $("#e-slong");
+  lEl.hidden = !L;
+  if (L) { lEl.dataset.tone = TONE[mlong.kind]; lEl.querySelector("b").textContent = L.title + (mlong.strength ? ` · ${mlong.strength}` : ""); lEl.querySelector("span").textContent = " " + L.body; }
+  setStateEl($("#p-state"), $("#p-stitle"), $("#p-schip"), null, mstate, d);
+  $("#p-state").title = d.body + (fr ? `\nLast minute: ${fr.text}.` : "") + (L ? "\n\n" + L.title + ": " + L.body : "");
+  $("#p-slong").textContent = L ? (mlong.kind === "accum" ? "Accumulation" : "Distribution") + " (30 min)" : "";
+  if (HZ[S.horizon]) $("#e-state").dataset.tone = (hzRead && hzRead.tone) || "neutral";   // the bigger-picture read owns the tint
+}
+
+/* ---------- bigger-picture reads for the simple view: 1 hour, 4 hours, today ----------
+   Built mainly from candles (Coinbase history covers the whole period even right after the page opens):
+   trend structure, where price sits in the range, effort vs result on heavy-volume candles, and the
+   average traded price. Buyer/seller split, spot/perp lead, absorption calls and walls are added
+   for whatever part of the period this page has seen (plus a preloaded last hour of Kraken trades). */
+const HZ = {
+  "1h":  { ms: 3600000,  gran: 60,  label: "last hour",     unit: "1-minute" },
+  "4h":  { ms: 14400000, gran: 300, label: "last 4 hours",  unit: "5-minute" },
+  "day": { ms: 86400000, gran: 900, label: "last 24 hours", unit: "15-minute" }
+};
+let hzCandles = {};          // key → { sym, at, rows: [{ t, o, h, l, c, v }] } oldest first
+let hzErr = {};
+let hzMinutes = [];          // all-venue spot buy/sell per minute, kept for a day
+let krMinutes = new Map();   // preloaded Kraken spot trades for the last hour: minute → { buy, sell }
+let krLoad = { sym: null, done: false, busy: false };
+let hzRead = null;
+
+async function loadHzCandles(key) {
+  const H = HZ[key], s = S.sym;
+  if (!H) return;
+  const have = hzCandles[key];
+  if (have && have.sym === s && Date.now() - have.at < 55000) return;
+  try {
+    const r = await fetch(`https://api.exchange.coinbase.com/products/${SYMBOLS[s].cb}/candles?granularity=${H.gran}`);
+    const rows = await r.json();
+    if (!Array.isArray(rows) || s !== S.sym) return;
+    hzCandles[key] = { sym: s, at: Date.now(), rows: rows.map(([t, l, h, o, c, v]) => ({ t: t * 1000, o, h, l, c, v })).sort((a, b) => a.t - b.t) };
+    hzErr[key] = false;
+  } catch (e) { hzErr[key] = true; }
+  renderHorizon();
+}
+async function preloadKraken() {
+  const s = S.sym;
+  if (krLoad.busy || (krLoad.sym === s && krLoad.done)) return;
+  krLoad = { sym: s, done: false, busy: true };
+  const pair = { BTC: "XBTUSD", ETH: "ETHUSD", SOL: "SOLUSD" }[s];
+  let since = String(Math.floor((Date.now() - 3600000) / 1000));
+  const m = new Map();
+  try {
+    for (let n = 0; n < 15; n++) {
+      const r = await fetch(`https://api.kraken.com/0/public/Trades?pair=${pair}&since=${since}&count=1000`);
+      const j = await r.json();
+      if (s !== S.sym) return;
+      if (!j || (j.error && j.error.length) || !j.result) break;
+      const key = Object.keys(j.result).find(k => k !== "last"), rows = j.result[key] || [];
+      for (const [p, v, t, side] of rows) {
+        const mt = Math.floor(t * 1000 / 60000) * 60000;
+        let b = m.get(mt); if (!b) m.set(mt, b = { buy: 0, sell: 0 });
+        b[side === "b" ? "buy" : "sell"] += +p * +v;
+      }
+      since = j.result.last;
+      if (rows.length < 1000) break;
+      await new Promise(res => setTimeout(res, 1100));   // stay under Kraken's public rate limit
+    }
+    if (s === S.sym) { krMinutes = m; krLoad.done = true; }
+  } catch (e) { /* the read falls back to what this page has seen */ }
+  finally { krLoad.busy = false; }
+  renderHorizon();
+}
+function resetHorizon() {
+  hzCandles = {}; hzErr = {}; hzMinutes = []; krMinutes = new Map(); krLoad = { sym: null, done: false, busy: false }; hzRead = null;
+}
+
+// Buyer share of aggressive spot flow: live all-venue minutes where we have them, preloaded Kraken minutes before that.
+function hzFlow(from, to) {
+  let lb = 0, ls = 0, lm = 0, kb = 0, ks = 0, km = 0;
+  const liveFrom = hzMinutes.length ? hzMinutes[0].t : Infinity;
+  for (const b of hzMinutes) if (b.t >= from && b.t < to && b.buy + b.sell > 0) { lb += b.buy; ls += b.sell; lm++; }
+  for (const [t, b] of krMinutes) if (t >= from && t < Math.min(to, liveFrom) && b.buy + b.sell > 0) { kb += b.buy; ks += b.sell; km++; }
+  const minutes = lm + km;
+  if (!minutes) return null;
+  const sL = lb + ls > 0 ? lb / (lb + ls) : null, sK = kb + ks > 0 ? kb / (kb + ks) : null;
+  const buyShare = sL == null ? sK : sK == null ? sL : (sL * lm + sK * km) / minutes;
+  return { buyShare, minutes, total: Math.round((to - from) / 60000) };
+}
+function hzLead(from, to) {
+  let spot = 0, perp = 0, all = 0;
+  for (const b of longCols) {
+    if (b.t < from || b.t >= to) continue;
+    all++;
+    if (b.lk === "spot") spot++; else if (b.lk === "perp") perp++;
+  }
+  return { spot, perp, coverage: all * LONG_STEP / (to - from) };
+}
+
+function computeHorizon(key, c) {
+  const H = HZ[key], hc = hzCandles[key];
+  if (!hc || hc.sym !== S.sym) return { kind: hzErr[key] ? "error" : "loading" };
+  const from = c.t - H.ms, P = H.gran * 1000;
+  const rows = hc.rows.filter(r => r.t >= from - P).map(r => ({ ...r }));
+  if (rows.length < 8) return { kind: "loading" };
+  const last = rows[rows.length - 1];
+  last.c = c.mid; last.h = Math.max(last.h, c.mid); last.l = Math.min(last.l, c.mid);
+  const open = rows[0].o, close = c.mid;
+  let hi = -Infinity, lo = Infinity, path = 0, atr = 0, pv = 0, vs = 0;
+  rows.forEach((r, n) => {
+    hi = Math.max(hi, r.h); lo = Math.min(lo, r.l); atr += r.h - r.l;
+    if (n) path += Math.abs(r.c - rows[n - 1].c);
+    pv += (r.h + r.l + r.c) / 3 * r.v; vs += r.v;
+  });
+  atr /= rows.length;
+  const chg = (close / open - 1) * 100, er = path ? Math.abs(close - open) / path : 0;
+  const pos = (close - lo) / ((hi - lo) || 1), vwap = vs > 0 ? pv / vs : null;
+  // structure: compare the two halves' highs and lows
+  const half = Math.floor(rows.length / 2), A = rows.slice(0, half), Bh = rows.slice(half);
+  const hiA = Math.max(...A.map(r => r.h)), loA = Math.min(...A.map(r => r.l));
+  const hiB = Math.max(...Bh.map(r => r.h)), loB = Math.min(...Bh.map(r => r.l));
+  const upStruct = hiB > hiA && loB > loA, downStruct = hiB < hiA && loB < loA;
+  let trend = 0;
+  if (er >= 0.3 && Math.abs(close - open) >= 2 * atr) trend = close > open ? 1 : -1;
+  else if (upStruct && close > open && er >= 0.18) trend = 1;
+  else if (downStruct && close < open && er >= 0.18) trend = -1;
+  // effort vs result: heavy-volume candles with a long lower wick = dip bought; long upper wick = rally sold
+  const medV = median(rows.map(r => r.v)) || 0;
+  let dips = 0, rallies = 0, pushUp = 0, pushDown = 0;
+  const dipLv = [], rallyLv = [];
+  for (const r of rows) {
+    const rg = r.h - r.l;
+    if (!(rg > 0) || !(r.v >= 1.5 * medV) || !medV) continue;
+    const lowWick = Math.min(r.o, r.c) - r.l, upWick = r.h - Math.max(r.o, r.c), body = Math.abs(r.c - r.o);
+    if (lowWick >= 0.5 * rg) { dips++; dipLv.push(r.l); }
+    else if (upWick >= 0.5 * rg) { rallies++; rallyLv.push(r.h); }
+    else if (body >= 0.6 * rg) { if (r.c > r.o) pushUp++; else pushDown++; }
+  }
+  // recent swing for "trend breaks" levels: the last third of the period
+  const R = rows.slice(-Math.max(3, Math.ceil(rows.length / 3)));
+  const recentLow = Math.min(...R.map(r => r.l)), recentHigh = Math.max(...R.map(r => r.h));
+  let kind;
+  if (trend === 1) kind = rallies >= 2 && rallies > dips ? "upTiring" : "up";
+  else if (trend === -1) kind = dips >= 2 && dips > rallies ? "downAbsorbed" : "down";
+  else if (dips >= 2 && dips >= 2 * rallies && pos <= 0.65) kind = "accum";
+  else if (rallies >= 2 && rallies >= 2 * dips && pos >= 0.35) kind = "dist";
+  else kind = "range";
+  const tone = { up: "bull", accum: "bull", down: "bear", dist: "bear" }[kind] || "neutral";
+  const flow = hzFlow(from, c.t), lead = hzLead(from, c.t);
+  const absCalls = stateHistory.filter(h => h.t >= from && (h.kind === "sellAbs" || h.kind === "buyAbs"));
+  const held = [];
+  for (const side of ["bid", "ask"]) {
+    let best = null;
+    for (const r of ribbons) {
+      if (r.end || r.side !== side || !r.everTop || !r.pts.length) continue;
+      const life = c.t - r.first;
+      if (life < Math.min(1800000, H.ms * 0.25)) continue;
+      if (!best || Math.abs(r.price - c.mid) < Math.abs(best.price - c.mid)) best = r;
+    }
+    if (best) held.push(best);
+  }
+  // positioning: open-interest change over the period, read against the price direction
+  const oi = hzOI(from, c.t);
+  let oiK = null;
+  if (oi) {
+    const need = oiNorm() * ({ "1h": 4, "4h": 8, day: 12 }[key] || 4);   // ETH: 0.8% / 1.6% / 2.4% until "normal" is learned
+    const pdir = trend || (Math.abs(close - open) >= 1.5 * atr ? Math.sign(close - open) : 0);
+    oiK = oiKind(pdir, oi.pct >= need ? 1 : oi.pct <= -need ? -1 : 0);
+  }
+  return { kind, tone, chg, hi, lo, pos, vwap, atr, er, trend, upStruct, downStruct, dips, rallies, pushUp, pushDown,
+           dipLv, rallyLv, recentLow, recentHigh, flow, lead, absCalls, held, rows, open, close, key, oi, oiK };
+}
+
+function describeHorizon(R, key) {
+  const H = HZ[key], lbl = H.label, px = p => { const v = Math.round(p / sym.bucket) * sym.bucket; return "$" + (sym.bucket >= 1 ? v.toLocaleString("en-US") : fmtPx(v)); };
+  if (R.kind === "loading") return { title: "Loading the bigger picture…", body: "Fetching price history for this time frame.", chips: [] };
+  if (R.kind === "error") return { title: "Couldn't load price history", body: "Coinbase's price history didn't load. It retries every minute.", chips: [] };
+  const pct = (R.chg >= 0 ? "+" : "−") + Math.abs(R.chg).toFixed(2) + "%";
+  const where = R.pos >= 0.67 ? "top third" : R.pos <= 0.33 ? "bottom third" : "middle";
+  const near = lv => lv.length ? ` near ${px(median(lv))}` : "";
+  const T = {
+    up: `Uptrend over the ${lbl}`,
+    upTiring: "Uptrend, but rallies are getting sold",
+    down: `Downtrend over the ${lbl}`,
+    downAbsorbed: `Downtrend, but dips are getting bought${near(R.dipLv)}`,
+    accum: `Range with dips getting bought${near(R.dipLv)}`,
+    dist: `Range with rallies getting sold${near(R.rallyLv)}`,
+    range: `Range-bound between ${px(R.lo)} and ${px(R.hi)}`
+  };
+  const s1 = R.trend
+    ? `Price is ${R.trend > 0 ? "up" : "down"} ${pct.replace(/^[+−]/, "")} over the ${lbl}${R.trend > 0 && R.upStruct ? ", making higher highs and higher lows" : R.trend < 0 && R.downStruct ? ", making lower highs and lower lows" : ""}.`
+    : `Price has moved between ${px(R.lo)} and ${px(R.hi)} over the ${lbl} (${pct} overall) and sits in the ${where} of that range.`;
+  let s2 = "";
+  if (R.kind === "downAbsorbed" || R.kind === "accum") s2 = `${R.dips} heavy-volume drops closed well off their lows, a sign buyers are absorbing the selling.`;
+  else if (R.kind === "upTiring" || R.kind === "dist") s2 = `${R.rallies} heavy-volume pushes up closed well off their highs, so sellers are meeting the rallies.`;
+  else if (R.kind === "up" && R.pushUp) s2 = "Heavy-volume candles mostly closed near their highs: the move has real follow-through.";
+  else if (R.kind === "down" && R.pushDown) s2 = "Heavy-volume candles mostly closed near their lows: sellers are following through.";
+  let s3 = "";
+  if (R.vwap) s3 = R.close >= R.vwap
+    ? `Price is above the average traded price (${px(R.vwap)}), so most buyers in this period are in profit.`
+    : `Price is below the average traded price (${px(R.vwap)}), so most buyers in this period are underwater.`;
+  let s4 = "";
+  if (R.oi && R.oiK && R.oiK !== "none") {
+    const op = Math.abs(R.oi.pct).toFixed(1) + "%", src = R.oi.src === "bybit" ? " (Bybit)" : "";
+    s4 = {
+      longsIn:     `Open interest rose ${op}${src}: new leveraged longs are backing the move, which is also fuel for a flush if it stalls.`,
+      shortsCover: `Open interest fell ${op}${src} on the way up: much of this rise is shorts covering, which can fade once they're done.`,
+      longsOut:    `Open interest fell ${op}${src} on the way down: longs have been flushed out, which often clears the way for a bounce.`,
+      shortsIn:    `Open interest rose ${op}${src} on the way down: new shorts are pressing, and they become squeeze fuel if price holds.`,
+      build:       `Open interest rose ${op}${src} while price went nowhere: positions are building, so a bigger move is loading.`,
+      unwind:      `Open interest fell ${op}${src} with price flat: leverage is leaving the market.`
+    }[R.oiK];
+  }
+  const chips = [pct, `${where === "middle" ? "Middle" : where[0].toUpperCase() + where.slice(1)} of range`];
+  return { title: T[R.kind], body: [s1, s2, s3, s4].filter(Boolean).join(" "), chips };
+}
+
+function checksOfHorizon(R) {
+  const bull = R.tone === "bull" || R.kind === "downAbsorbed", bear = R.tone === "bear" || R.kind === "upTiring";
+  const rows = [];
+  rows.push({ ok: true, text: `Price ${(R.chg >= 0 ? "+" : "−") + Math.abs(R.chg).toFixed(2)}% over the ${HZ[R.key].label}` });
+  rows.push(R.upStruct ? { ok: R.trend >= 0, text: "Higher highs and higher lows" }
+          : R.downStruct ? { ok: R.trend <= 0, text: "Lower highs and lower lows" }
+          : { ok: !R.trend, text: "No clean run of higher or lower swings (choppy)" });
+  rows.push(R.dips + R.rallies === 0
+    ? { ok: R.kind === "up" || R.kind === "down", text: "No heavy-volume dips bought or rallies sold" }
+    : { ok: bull ? R.dips >= R.rallies : bear ? R.rallies >= R.dips : true,
+        text: `${R.dips} heavy-volume dip${R.dips === 1 ? "" : "s"} bought, ${R.rallies} rall${R.rallies === 1 ? "y" : "ies"} sold` });
+  if (R.vwap) rows.push({ ok: R.close >= R.vwap ? !bear : !bull, text: `${R.close >= R.vwap ? "Above" : "Below"} the average traded price ($${fmtPx(R.vwap)})` });
+  if (R.flow && R.flow.minutes >= 0.25 * R.flow.total) {
+    const sh = Math.round(R.flow.buyShare * 100);
+    rows.push({ ok: bull ? sh >= 50 : bear ? sh <= 50 : true, text: `Aggressive buyers were ${sh}% of spot volume (${R.flow.minutes} of ${R.flow.total} min seen)` });
+  }
+  if (R.lead.coverage >= 0.25 && R.lead.spot + R.lead.perp > 0) {
+    const sp = Math.round(R.lead.spot / (R.lead.spot + R.lead.perp) * 100);
+    rows.push({ ok: sp >= 50, text: sp >= 50 ? `Moves were mostly spot-led (${sp}% of the time)` : `Moves were mostly perp-led (${100 - sp}% of the time): leverage-driven` });
+  }
+  if (R.oi && R.oiK) {
+    // which positioning pictures agree with each read
+    const fits = { up: ["longsIn"], upTiring: ["shortsCover", "unwind"], down: ["shortsIn", "longsOut"], downAbsorbed: ["longsOut", "shortsIn"],
+                   accum: ["build", "shortsIn", "longsOut"], dist: ["build", "longsIn"], range: ["build", "unwind", "none"] }[R.kind] || [];
+    const name = { longsIn: "new longs", shortsCover: "shorts covering", longsOut: "longs flushed", shortsIn: "new shorts",
+                   build: "positions building", unwind: "positions closing", none: "no big change" }[R.oiK];
+    const src = R.oi.src === "bybit" ? "Bybit" : `${R.oi.venues} venue${R.oi.venues === 1 ? "" : "s"}`;
+    rows.push({ ok: R.oiK === "none" || fits.includes(R.oiK), text: `Open interest ${sgnPct(R.oi.pct)}: ${name} (${src})` });
+  }
+  if (R.absCalls.length) {
+    const sa = R.absCalls.filter(h => h.kind === "sellAbs").length, ba = R.absCalls.length - sa;
+    rows.push({ ok: bull ? sa >= ba : bear ? ba >= sa : true, text: `${sa} time${sa === 1 ? "" : "s"} sellers were absorbed, ${ba} time${ba === 1 ? "" : "s"} buyers were (since this page opened)` });
+  }
+  for (const w of R.held) rows.push({ ok: w.side === "bid" ? !bear : !bull, text: `${w.side === "bid" ? "Buy" : "Sell"} wall at $${fmtPx(w.price)} has held ${fmtDur(Date.now() - w.first)}` });
+  return rows;
+}
+
+function levelsOfHorizon(R, c) {
+  const rows = [], fx = p => Math.round(p / sym.bucket) * sym.bucket;
+  if (R.trend > 0) {
+    rows.push({ p: fx(R.hi), text: "High of the period. A clean break keeps the trend going." });
+    rows.push({ p: fx(R.recentLow), tone: "bear", head: "Trend breaks", text: "if price falls below this recent low." });
+  } else if (R.trend < 0) {
+    rows.push({ p: fx(R.recentHigh), tone: "bull", head: "Trend breaks", text: "if price climbs above this recent high." });
+    rows.push({ p: fx(R.lo), text: "Low of the period. A clean break keeps the trend going." });
+  } else {
+    rows.push({ p: fx(R.hi), tone: "bull", head: "Range top.", text: "A break above is a breakout." });
+    rows.push({ p: fx(R.lo), tone: "bear", head: "Range bottom.", text: "A break below is a breakdown." });
+  }
+  if (R.vwap) rows.push({ p: fx(R.vwap), text: "Average traded price for the period." });
+  for (const w of R.held) rows.push({ p: w.price, text: `${w.side === "bid" ? "Buy" : "Sell"} wall, held ${fmtDur(Date.now() - w.first)}.` });
+  rows.push({ p: c.mid, now: true });
+  rows.sort((a, b) => b.p - a.p);
+  return rows;
+}
+
+function renderHorizon(c) {
+  const key = S.horizon;
+  if (!HZ[key] || S.mode === "pro") return;
+  c = c || cols[cols.length - 1];
+  if (!c) return;
+  const R = computeHorizon(key, c), d = describeHorizon(R, key);
+  hzRead = R;
+  $("#e-state").dataset.tone = R.tone || "neutral";
+  $("#hz-title").textContent = d.title;
+  $("#hz-body").textContent = d.body;
+  const ch = $("#hz-chips"); ch.textContent = ""; ch.hidden = !d.chips.length;
+  for (const t of d.chips) { const sp = document.createElement("span"); sp.textContent = t; ch.append(sp); }
+  const ready = !!R.rows;
+  $("#hz-details").hidden = !ready;
+  if (ready) {
+    const ul = $("#hz-checks"); ul.textContent = "";
+    for (const r of checksOfHorizon(R)) {
+      const li = document.createElement("li"); li.className = r.ok ? "ok" : "no";
+      const i = document.createElement("span"); i.className = "ic"; i.textContent = r.ok ? "✓" : "✕"; i.setAttribute("aria-hidden", "true");
+      const t = document.createElement("span"); t.textContent = r.text;
+      li.append(i, t); ul.append(li);
+    }
+    const lv = $("#hz-levels"); lv.textContent = "";
+    for (const r of levelsOfHorizon(R, c)) {
+      const p = document.createElement("span"); p.className = "lp " + (r.tone || "") + (r.now ? " now" : ""); p.textContent = "$" + fmtPx(r.p);
+      const t = document.createElement("span"); t.className = "lt" + (r.now ? " now" : "");
+      if (r.now) t.textContent = "Price now";
+      else { if (r.head) { const b = document.createElement("b"); b.textContent = r.head + " "; t.append(b); } t.append(r.text); }
+      lv.append(p, t);
+    }
+    const seen = R.flow ? `buyer/seller split covers ${R.flow.minutes} of ${R.flow.total} min` : "no buyer/seller split yet";
+    $("#hz-note").textContent = `From ${R.rows.length} ${HZ[key].unit} candles (Coinbase); ${seen}. ${R.oi ? (R.oi.src === "bybit" ? "Open interest from Bybit's history." : "Open interest from all live perp venues.") : "No open-interest history yet."} Walls and spot/perp data start when you opened this page.`;
+  } else $("#hz-note").textContent = "";
+  paintHzSpark(R, c);
+}
+
+function paintHzSpark(R, c) {
+  const cvS = $("#hz-spark");
+  const r = cvS.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  if (!r.width) return;
+  if (cvS.width !== Math.round(r.width * dpr)) { cvS.width = Math.round(r.width * dpr); cvS.height = Math.round(150 * dpr); }
+  const g = cvS.getContext("2d"), Wd = r.width, Ht = 150;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, Wd, Ht);
+  $("#hz-sparklbl").textContent = R.rows ? HZ[R.key].label[0].toUpperCase() + HZ[R.key].label.slice(1) : "";
+  if (!R.rows) return;
+  const pts = R.rows.map(k => [k.t + HZ[R.key].gran * 1000, k.c]);
+  pts[pts.length - 1] = [c.t, c.mid];
+  const t0 = R.rows[0].t, t1 = c.t;
+  const lines = levelsOfHorizon(R, c).filter(L => !L.now).slice(0, 4).map(L => ({
+    p: L.p, tone: L.tone, dash: !!L.head,
+    text: `$${fmtPx(L.p)} ${L.head ? L.head.replace(".", "").toLowerCase() : /Average/.test(L.text) ? "avg price" : /wall/.test(L.text) ? "wall" : /High/.test(L.text) ? "high" : "low"}`
+  }));
+  let lo = R.lo, hi = R.hi;
+  for (const l of lines) { lo = Math.min(lo, l.p); hi = Math.max(hi, l.p); }
+  const pad = Math.max((hi - lo) * 0.1, c.mid * 0.0004); lo -= pad; hi += pad;
+  const X = t => 8 + (t - t0) / ((t1 - t0) || 1) * (Wd - 28), Y = p => 10 + (hi - p) / (hi - lo) * (Ht - 30);
+  g.font = `500 11px ${css("--num")}`; g.textBaseline = "middle"; g.textAlign = "left";
+  const placed = [];
+  for (const l of lines) {
+    const yy = Math.round(Y(l.p)) + 0.5, col = l.tone === "bull" ? `rgb(${COL.bid})` : l.tone === "bear" ? `rgb(${COL.ask})` : COL.fg;
+    g.strokeStyle = col; g.globalAlpha = l.dash ? 0.9 : 0.35; g.lineWidth = l.dash ? 1.25 : 1.5; g.setLineDash(l.dash ? [4, 5] : [2, 4]);
+    g.beginPath(); g.moveTo(0, yy); g.lineTo(Wd, yy); g.stroke();
+    g.setLineDash([]); g.globalAlpha = 1; g.lineWidth = 1;
+    let ty = yy - 10; while (placed.some(q => Math.abs(q - ty) < 16)) ty += 16;
+    ty = Math.max(9, Math.min(Ht - 9, ty)); placed.push(ty);
+    l.ty = ty; l.color = col;
+  }
+  const acc = R.tone === "bull" ? COL.bid : R.tone === "bear" ? COL.ask : null;
+  const path = () => { g.beginPath(); pts.forEach(([t, p], n) => n ? g.lineTo(X(t), Y(p)) : g.moveTo(X(t), Y(p))); };
+  if (acc) { path(); g.lineTo(X(t1), Ht); g.lineTo(X(pts[0][0]), Ht); g.closePath(); g.fillStyle = `rgba(${acc},.10)`; g.fill(); }
+  path(); g.strokeStyle = COL.fg; g.lineWidth = 2; g.lineJoin = "round"; g.stroke(); g.lineWidth = 1;
+  const lx = X(t1), ly = Y(c.mid);
+  g.fillStyle = COL.fg; g.beginPath(); g.arc(lx, ly, 4.5, 0, Math.PI * 2); g.fill();
+  for (const l of lines) {
+    const tw = g.measureText(l.text).width + 10;
+    g.fillStyle = css("--panel"); g.globalAlpha = 0.9; g.fillRect(8, l.ty - 8, tw, 16); g.globalAlpha = 1;
+    g.fillStyle = l.color; g.fillText(l.text, 13, l.ty);
+  }
+}
+
+function syncHorizonUI() {
+  const key = HZ[S.horizon] ? S.horizon : "now";
+  document.querySelectorAll("#horizonSeg button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.h === key)));
+  $("#e-now").hidden = key !== "now";
+  $("#e-hz").hidden = key === "now";
+  if (key === "now") { if (mstate) renderState(); else $("#e-state").dataset.tone = "neutral"; }
+  else { loadHzCandles(key); preloadKraken(); renderHorizon(); }
+}
+document.querySelectorAll("#horizonSeg button").forEach(b => b.addEventListener("click", () => {
+  S.horizon = b.dataset.h; save(); syncHorizonUI();
+}));
+setInterval(() => { if (HZ[S.horizon]) loadHzCandles(S.horizon); }, 60000);
+
+/* ---------- context for the trade read: where it's happening, what changed, what to watch ---------- */
+const ROUND_STEP = { BTC: 1000, ETH: 100, SOL: 10 };
+let dayRange = null;   // { hi, lo, sym } from 15-minute candles over the last 24 hours
+async function loadDayRange() {
+  const s = S.sym;
+  try {
+    const r = await fetch(`https://api.exchange.coinbase.com/products/${SYMBOLS[s].cb}/candles?granularity=900`);
+    const rows = await r.json();
+    if (!Array.isArray(rows) || !rows.length || s !== S.sym) return;
+    const cut = Date.now() / 1000 - 86400;
+    let hi = -Infinity, lo = Infinity;
+    for (const [t, l, h] of rows) if (t >= cut) { if (h > hi) hi = h; if (l < lo) lo = l; }
+    if (isFinite(hi)) dayRange = { hi, lo, sym: s };
+  } catch (e) { /* falls back to the high and low seen since the page opened */ }
+}
+function rangeNow() {
+  let hi = -Infinity, lo = Infinity;
+  for (const c of cols) { if (c.mid > hi) hi = c.mid; if (c.mid < lo) lo = c.mid; }
+  for (const b of minuteBars) { if (b.mid > hi) hi = b.mid; if (b.mid < lo) lo = b.mid; }
+  if (dayRange && dayRange.sym === S.sym) return { hi: Math.max(hi, dayRange.hi), lo: Math.min(lo, dayRange.lo), label: "24-hour" };
+  return isFinite(hi) ? { hi, lo, label: "session" } : null;
+}
+function locationOf(level, side, mid) {
+  const out = { chips: ["$" + fmtPx(level)], where: null, atLow: false, atHigh: false };
+  const R = rangeNow(), typ = typicalMove(), near = Math.max(0.15, typ * 0.8);
+  if (R) {
+    if (Math.abs(level - R.lo) / mid * 100 <= near) { out.chips[0] += ` · ${R.label} low`; out.where = `the ${R.label} low`; out.atLow = true; }
+    else if (Math.abs(level - R.hi) / mid * 100 <= near) { out.chips[0] += ` · ${R.label} high`; out.where = `the ${R.label} high`; out.atHigh = true; }
+    else {
+      const pos = (level - R.lo) / ((R.hi - R.lo) || 1);
+      if (pos > 0.3 && pos < 0.7) out.chips.push(`Middle of the ${R.label} range, less meaningful`);
+    }
+  }
+  // the biggest live wall on that side, if this is where it sits
+  let big = null;
+  for (const w of walls.values()) if (w.announced && w.side === side && (!big || w.size > big.size)) big = w;
+  if (big && Math.abs(big.price - level) <= sym.bucket * 2) out.chips.push(`Biggest ${side === "bid" ? "buy" : "sell"} wall on the book`);
+  const step = ROUND_STEP[S.sym], rn = Math.round(level / step) * step;
+  if (Math.abs(level - rn) / mid * 100 <= 0.2) out.chips.push(rn === Math.round(level) ? `Round $${rn.toLocaleString("en-US")}` : `Round $${rn.toLocaleString("en-US")} just ${rn < level ? "below" : "above"}`);
+  return out;
+}
+
+// The last minute, read the same way as the 5-minute view, so turns show up sooner.
+function fastRead(c) {
+  const f = flowStats(c.t - 60000, c.t + 1), vol = f.buy + f.sell;
+  const base = minuteBars.length >= 5 ? median(minuteBars.slice(-60).map(b => b.buy + b.sell)) : 0;
+  if (!base || !vol) return null;
+  if (vol < base * 0.5) return { dir: 0, text: "quiet" };
+  const d = (f.buy - f.sell) / vol, m0 = midAt(c.t - 60000);
+  const dp = m0 ? (c.mid - m0) / m0 * 100 : 0, small = typicalMove() / Math.sqrt(5) * 0.3;
+  if (d >= 0.25) return dp > small ? { dir: 1, text: "buyers stepping in, price lifting" } : { dir: 0, text: "buying is being absorbed, price stuck" };
+  if (d <= -0.25) return dp < -small ? { dir: -1, text: "sellers pressing, price slipping" } : { dir: 0, text: "selling is still being absorbed" };
+  return dp > small ? { dir: 1, text: "price lifting on balanced trading" } : dp < -small ? { dir: -1, text: "price slipping on balanced trading" } : { dir: 0, text: "balanced, no push either way" };
+}
+
+function agoText(ms) { const s = Math.round(ms / 1000); return s < 60 ? `${s}s` : `${Math.round(s / 60)} min`; }
+function storyOf(c) {
+  const hist = stateHistory.filter(h => h.kind !== "warming" && h.t >= c.t - 30 * 60000);
+  const last = hist.slice(-3);
+  if (last.length < 2) return null;
+  return last.map((h, i) => {
+    const next = last[i + 1], endMid = next ? next.mid : c.mid, move = (endMid - h.mid) / h.mid * 100;
+    const mv = `${move >= 0 ? "up" : "down"} ${Math.abs(move).toFixed(2)}%`;
+    const lv = h.level != null ? `$${fmtPx(h.level)}` : "";
+    const text = {
+      sellCtl: `Sellers pushed price ${mv}.`, buyCtl: `Buyers pushed price ${mv}.`,
+      sellAbs: `Selling kept coming but got absorbed at ${lv}.`, buyAbs: `Buying kept coming but got absorbed at ${lv}.`,
+      balanced: `No clear side. Price drifted ${mv}.`, quiet: "Trading went quiet."
+    }[h.kind] || "";
+    const when = next ? `${agoText(c.t - h.t)} ago` : (c.t - h.t < 60000 ? "Just now" : `Last ${agoText(c.t - h.t)}`);
+    return { when, text, tone: TONE[h.kind] || "neutral", hollow: h.kind === "sellAbs" || h.kind === "buyAbs" };
+  });
+}
+
+function checksOf(st) {
+  const e = st.ev; if (!e) return [];
+  const sellSide = st.kind === "sellAbs" || st.kind === "sellCtl";
+  const tot = e.f.buy + e.f.sell, share = tot ? (sellSide ? e.f.sell : e.f.buy) / tot : 0, word = sellSide ? "sells" : "buys";
+  const rows = [
+    { ok: e.vRel >= 1.3, text: e.vRel >= 1.3 ? `Volume ${e.vRel.toFixed(1)}× normal` : `Volume only ${e.vRel.toFixed(1)}× normal` },
+    { ok: share >= 0.6, text: `${Math.round(share * 100)}% of trades were aggressive ${word}` }
+  ];
+  if (st.kind === "sellAbs" || st.kind === "buyAbs") {
+    rows.push({ ok: e.ratio < 0.35, text: `Price moved ${Math.max(0, Math.round(e.ratio * 100))}% of what that ${sellSide ? "selling" : "buying"} usually does` });
+    const s = st.kind === "sellAbs" ? "bid" : "ask", amt = e[s + "Abs"], wl = e[s + "Wall"], ref = e[s + "Ref"];
+    rows.push(amt > 0 && wl != null
+      ? { ok: true, text: `${s === "bid" ? "Buy" : "Sell"} wall at $${fmtPx(wl)} absorbed ${fmtUsd(amt)}${ref ? ` and refilled ${ref}×` : ""}` }
+      : { ok: false, text: `No visible ${s === "bid" ? "buy" : "sell"} wall doing the absorbing (could be hidden orders)` });
+  } else {
+    rows.push({ ok: true, text: `Price moved ${Math.abs(e.dp).toFixed(2)}%, more than a normal 5-minute move` });
+    const eaten = st.kind === "buyCtl" ? e.askEaten : e.bidEaten;
+    rows.push({ ok: eaten > 0, text: eaten > 0 ? `${eaten} ${st.kind === "buyCtl" ? "sell" : "buy"} wall${eaten > 1 ? "s" : ""} got eaten` : "No big walls broken yet" });
+    if (lead && (lead.kind === "spot" || lead.kind === "perp" || lead.kind === "both"))
+      rows.push(lead.kind === "perp"
+        ? { ok: false, text: `Led by leveraged perp traders${lead.ev.spotAgainst ? ", spot doing the opposite" : ""}: these moves fade more often` }
+        : { ok: true, text: lead.kind === "spot" ? "Led by spot traders (no leverage): moves like this hold better" : "Spot and perp traders both pushing" });
+  }
+  return rows;
+}
+
+function levelsOf(st, c) {
+  const B = sym.bucket, typ = typicalMove(), pad = Math.max(B * 2, c.mid * typ / 100 * 0.5);
+  let hi10 = -Infinity, lo10 = Infinity;
+  for (const k of cols) if (k.t >= c.t - 600000) { if (k.mid > hi10) hi10 = k.mid; if (k.mid < lo10) lo10 = k.mid; }
+  const rows = [];
+  const fx = p => Math.round(p / B) * B;
+  if (st.kind === "sellAbs") {
+    rows.push({ p: Math.max(fx(hi10), fx(c.mid + pad)), tone: "bull", head: "Confirmation", text: "if buyers lift price back above here." });
+    rows.push({ p: c.mid, now: true });
+    rows.push({ p: st.level, text: "Where the selling is being absorbed." });
+    rows.push({ p: fx(st.level - pad), tone: "bear", head: "This read is wrong", text: "if price breaks below here while selling continues." });
+  } else if (st.kind === "buyAbs") {
+    rows.push({ p: fx(st.level + pad), tone: "bull", head: "This read is wrong", text: "if price breaks above here while buying continues." });
+    rows.push({ p: st.level, text: "Where the buying is being absorbed." });
+    rows.push({ p: c.mid, now: true });
+    rows.push({ p: Math.min(fx(lo10), fx(c.mid - pad)), tone: "bear", head: "Confirmation", text: "if sellers push price back below here." });
+  } else if (st.kind === "buyCtl" || st.kind === "sellCtl") {
+    const up = st.kind === "buyCtl", m0 = midAt(c.t - 300000) ?? c.mid;
+    let wall = null;
+    for (const w of walls.values()) if (w.announced && w.side === (up ? "ask" : "bid") && (!wall || (up ? w.price < wall.price : w.price > wall.price))) wall = w;
+    const rowsDir = [];
+    if (wall) rowsDir.push({ p: wall.price, text: `Next big ${up ? "sell" : "buy"} wall (${fmtUsd(wall.size * wall.price)}). Watch how price reacts here.` });
+    rowsDir.push({ p: c.mid, now: true });
+    rowsDir.push({ p: fx(m0), tone: up ? "bear" : "bull", head: "Push fades", text: `if price falls back ${up ? "below" : "above"} where it started.` });
+    if (!up) rowsDir.reverse();
+    rows.push(...rowsDir);
+  }
+  return rows;
+}
+
+function renderDetails(c) {
+  const st = mstate;
+  const canDetail = st && ["sellAbs", "buyAbs", "buyCtl", "sellCtl"].includes(st.kind);
+  $("#e-sdetbtn").hidden = !canDetail;
+  const open = canDetail && S.showDetails;
+  $("#e-sdetails").hidden = !open;
+  $("#e-sdetbtn").textContent = S.showDetails ? "Hide details" : "Show details";
+  $("#e-sdetbtn").setAttribute("aria-expanded", String(!!open));
+  if (!open) return;
+
+  const story = storyOf(c), sEl = $("#e-story");
+  sEl.textContent = "";
+  if (!story) { const p = document.createElement("p"); p.className = "small"; p.textContent = "Still building the story. Check back in a few minutes."; sEl.append(p); }
+  else for (const s of story) {
+    const w = document.createElement("span"); w.className = "when"; w.textContent = s.when;
+    const d = document.createElement("span"); d.className = "pip " + s.tone + (s.hollow ? " hollow" : "");
+    const t = document.createElement("span"); t.className = "what"; t.textContent = s.text;
+    sEl.append(w, d, t);
+  }
+
+  $("#e-why").textContent = st.strength || "this";
+  const ul = $("#e-checks"); ul.textContent = "";
+  for (const r of checksOf(st)) {
+    const li = document.createElement("li"); li.className = r.ok ? "ok" : "no";
+    const i = document.createElement("span"); i.className = "ic"; i.textContent = r.ok ? "✓" : "✕"; i.setAttribute("aria-hidden", "true");
+    const t = document.createElement("span"); t.textContent = r.text;
+    li.append(i, t); ul.append(li);
+  }
+
+  const lv = $("#e-levels"); lv.textContent = "";
+  for (const r of levelsOf(st, c)) {
+    const p = document.createElement("span"); p.className = "lp " + (r.tone || "") + (r.now ? " now" : ""); p.textContent = "$" + fmtPx(r.p);
+    const t = document.createElement("span"); t.className = "lt" + (r.now ? " now" : "");
+    if (r.now) t.textContent = "Price now";
+    else { if (r.head) { const b = document.createElement("b"); b.textContent = r.head + " "; t.append(b); } t.append(r.text); }
+    lv.append(p, t);
+  }
+}
+
+/* ---------- stats ---------- */
+function updateStats(c) {
+  $("#s-mid").textContent = fmtPx(c.mid);
+  const sp = c.spread ?? (c.ba - c.bb);
+  $("#s-spread").textContent = `${sp.toFixed(sym.dp)} · ${(sp / c.mid * 1e4).toFixed(1)}bp`;
+  $("#spreadVenue").textContent = c.spreadVenue ? `· ${c.spreadVenue}` : "";
+  if (lastStats) {
+    $("#s-bids").textContent = `${fmtQty(lastStats.bD)} ${S.sym}`;
+    $("#s-asks").textContent = `${fmtQty(lastStats.aD)} ${S.sym}`;
+  }
+  const e = imb.ema;
+  const el = $("#s-imb");
+  el.textContent = (e >= 0 ? "+" : "") + (e * 100).toFixed(0) + "%";
+  el.className = "v " + (e > 0.05 ? "bid" : e < -0.05 ? "ask" : "");
+  let n = 0; for (const w of walls.values()) if (w.announced) n++;
+  $("#s-walls").textContent = n;
+  $("#autohint").textContent = S.autoWall && isFinite(wallThr()) ? `Auto size now ${fmtQty(wallThr())} ${S.sym}.` : "";
+  drawSpark();
+}
+
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const hexRgb = h => { const x = h.replace("#", ""); return [0, 2, 4].map(i => parseInt(x.slice(i, i + 2), 16)).join(","); };
+const COL = {};
+function readColors() {
+  COL.bid = hexRgb(css("--bid")); COL.ask = hexRgb(css("--ask"));
+  for (const k of ["fg", "muted", "line", "panel", "raise", "bg", "warn", "crit", "accent"]) COL[k] = css("--" + k);
+}
+
+function drawSpark() {
+  const cv = $("#spark"), g = cv.getContext("2d");
+  const w = cv.width, h = cv.height;
+  g.clearRect(0, 0, w, h);
+  g.strokeStyle = COL.line; g.beginPath(); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke();
+  const pts = imb.hist.slice(-300);
+  if (pts.length < 2) return;
+  for (let i = 0; i < pts.length; i++) {
+    const x = i / (pts.length - 1) * w, v = Math.max(-1, Math.min(1, pts[i]));
+    const y = h / 2 - v * (h / 2 - 1);
+    g.fillStyle = v >= 0 ? `rgba(${COL.bid},.85)` : `rgba(${COL.ask},.85)`;
+    g.fillRect(x, Math.min(y, h / 2), Math.max(1, w / pts.length), Math.abs(y - h / 2));
+  }
+}
+
+/* ---------- heatmap ---------- */
+const cv = $("#heat"), ctx = cv.getContext("2d");
+const reduceMotion = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+let heatCache = null;
+let lastFrame = 0;
+function frame(ts) {
+  requestAnimationFrame(frame);
+  if (S.mode !== "pro" || ts - lastFrame < 30) return;   // about 30 fps, Pro view only
+  lastFrame = ts;
+  draw();
+}
+let W = 0, H = 0;
+/* ---------- longer ranges: 1h / 4h / 1D ----------
+   Candles for the whole range come from Coinbase's public candle history, topped up live.
+   Walls, strips and markers only exist since this page opened, kept at one point per 15 seconds for a day. */
+const RANGE_GRAN = { 3600: 60, 14400: 300, 86400: 900 };   // candle size in seconds for each range
+const LONG_STEP = 15000;
+let longCols = [];        // 15-second mini-bars: { t, o, h, l, c, sk, ss, lk }
+let histCandles = null;   // { sym, gran, rows: [{ t, o, h, l, c }] }
+let thinTick = 0;
+function recordLong(col) {
+  const t0 = Math.floor(col.t / LONG_STEP) * LONG_STEP, last = longCols[longCols.length - 1];
+  if (!last || last.t !== t0) {
+    longCols.push({ t: t0, o: col.mid, h: col.mid, l: col.mid, c: col.mid, sk: col.sk, ss: col.ss, lk: col.lk });
+    if (longCols.length > 5800) longCols.shift();
+  } else {
+    last.h = Math.max(last.h, col.mid); last.l = Math.min(last.l, col.mid); last.c = col.mid;
+    last.sk = col.sk; last.ss = col.ss; last.lk = col.lk;
+  }
+}
+function thinRibbon(r, before, now) {
+  // older than the live window: one point per 15 seconds is enough to draw hours of history
+  const out = []; let lastT = -Infinity;
+  for (const p of r.pts) {
+    if (p[0] < now - 86400000) continue;
+    if (p[0] >= before) { out.push(p); continue; }
+    if (p[0] - lastT >= LONG_STEP) { out.push(p); lastT = p[0]; }
+  }
+  r.pts = out;
+}
+function stripColAt(t) {
+  const src = geo && geo.long ? longCols : cols;
+  if (!src.length || t < src[0].t - (geo && geo.long ? LONG_STEP : 1000)) return null;
+  let k = src.length - 1; while (k > 0 && src[k].t > t) k--;
+  return src[k];
+}
+async function loadHistCandles() {
+  const r = S.range, gran = RANGE_GRAN[r], s = S.sym;
+  if (!gran) return;
+  try {
+    const res = await fetch(`https://api.exchange.coinbase.com/products/${SYMBOLS[s].cb}/candles?granularity=${gran}`);
+    const rows = await res.json();
+    if (!Array.isArray(rows) || s !== S.sym || r !== S.range) return;
+    histCandles = { sym: s, gran, rows: rows.map(([t, l, h, o, c]) => ({ t: t * 1000, o, h, l, c })) };
+    draw();
+  } catch (e) { /* live candles only */ }
+}
+function longCandles(P, tFrom) {
+  const m = new Map();
+  if (histCandles && histCandles.sym === S.sym && histCandles.gran * 1000 === P)
+    for (const cd of histCandles.rows) if (cd.t >= tFrom - P) m.set(Math.floor(cd.t / P), { o: cd.o, h: cd.h, l: cd.l, c: cd.c });
+  // live mini-bars extend the newest candle and fill in anything the history doesn't cover
+  const live = new Map();
+  for (const b of longCols) {
+    if (b.t < tFrom - P) continue;
+    const k = Math.floor(b.t / P), cd = live.get(k);
+    if (!cd) live.set(k, { o: b.o, h: b.h, l: b.l, c: b.c });
+    else { cd.h = Math.max(cd.h, b.h); cd.l = Math.min(cd.l, b.l); cd.c = b.c; }
+  }
+  const lastHist = m.size ? Math.max(...m.keys()) : -Infinity;
+  for (const [k, cd] of live) {
+    if (k > lastHist) m.set(k, cd);
+    else if (k === lastHist) { const h = m.get(k); h.h = Math.max(h.h, cd.h); h.l = Math.min(h.l, cd.l); h.c = cd.c; }
+  }
+  return m;
+}
+
+let geo = null;
+function resize() {
+  const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  W = r.width; H = r.height;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  draw();
+}
+
+function niceStep(range, target) {
+  const raw = range / target, p = 10 ** Math.floor(Math.log10(raw)), n = raw / p;
+  return (n < 1.5 ? 1 : n < 3 ? 2 : n < 7 ? 5 : 10) * p;
+}
+
+function draw() {
+  if (!W) return;
+  ctx.clearRect(0, 0, W, H);
+  const c = cols[cols.length - 1];
+  if (!c) {
+    ctx.fillStyle = COL.muted; ctx.font = `13px ${css("--ui")}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(`Connecting to ${sym.kraken} books…`, W / 2, H / 2);
+    geo = null; return;
+  }
+
+  // Steady price axis: hold the range still, and glide only when price nears an edge.
+  const vband = S.viewBy[S.sym] ?? 0.8, key = S.sym + "|" + vband;
+  if (view.key !== key || view.center == null) {
+    view.center = view.target = c.mid; view.half = c.mid * vband / 100; view.key = key;
+  }
+  if (Math.abs(c.mid - view.center) > view.half * 0.7) view.target = c.mid;
+  if (view.target != null) {
+    view.center += (view.target - view.center) * 0.35;
+    if (Math.abs(view.target - view.center) < view.half * 0.01) { view.center = view.target; view.target = null; }
+  }
+  const long = !!RANGE_GRAN[S.range], nowT = Date.now();
+  const lc = long ? longCandles(RANGE_GRAN[S.range] * 1000, nowT - S.range * 1000) : null;
+  let hi = view.center + view.half, lo = view.center - view.half;
+  if (long) {
+    let h = c.mid, l = c.mid;
+    for (const cd of lc.values()) { if (cd.h > h) h = cd.h; if (cd.l < l) l = cd.l; }
+    const pad = Math.max((h - l) * 0.08, c.mid * 0.001);
+    hi = h + pad; lo = l - pad;
+  }
+
+  const LAD = W < 600 ? 60 : 110, AX = 64;
+  const heatW = W - LAD - AX, pt = 6, pb = 50, ph = H - pt - pb;
+  const y = p => pt + (hi - p) / (hi - lo) * ph;
+  // "now" sits left of the edge: the gap holds the wall labels and lets fresh events play out in view
+  const PADR = heatW > 700 ? 136 : heatW > 420 ? 100 : 64;
+  const now = nowT, N = long ? S.range : S.window, colW = (heatW - PADR) / N;
+  const x = t => heatW - PADR - (now - t) / 1000 * colW;
+  const tFrom = now - N * 1000;
+  const B = sym.bucket, rowH = Math.max(1, B / (hi - lo) * ph);
+  const thr = wallThr();
+  const iLo = Math.floor(lo / B) - 1, iHi = Math.ceil(hi / B) + 1;
+  geo = { lo, hi, heatW, LAD, AX, pt, ph, colW, N, B, now, y, x, PADR, long };
+
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0, pt, heatW, ph); ctx.clip();
+  ctx.fillStyle = COL.bg; ctx.fillRect(0, pt, heatW, ph);
+
+  // price grid
+  const step = niceStep(hi - lo, 8);
+  ctx.strokeStyle = "rgba(130,145,170,.10)";
+  for (let p = Math.ceil(lo / step) * step; p <= hi; p += step) {
+    const yy = Math.round(y(p)) + 0.5;
+    ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(heatW, yy); ctx.stroke();
+  }
+
+  // optional faint heatmap of all resting size, cached per tick and slid smoothly between ticks
+  if (S.heatLayer && !long) {
+    const dpr = window.devicePixelRatio || 1;
+    if (!heatCache || heatCache.t !== c.t || heatCache.lo !== lo || heatCache.hi !== hi || heatCache.w !== heatW || heatCache.h !== H) {
+      const off = heatCache?.cv || document.createElement("canvas");
+      off.width = Math.round(heatW * dpr); off.height = Math.round(H * dpr);
+      const g = off.getContext("2d");
+      g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, heatW, H);
+      const ref = Math.log1p(thr * 1.4), x0 = t => heatW - PADR - (c.t - t) / 1000 * colW;
+      for (const col of cols) {
+        if (col.t < tFrom - 1000) continue;
+        const xx = x0(col.t) - colW;
+        for (const side of ["bid", "ask"]) {
+          for (const [i, q] of col[side]) {
+            if (i < iLo || i > iHi) continue;
+            const t = Math.min(1, Math.log1p(q) / ref);
+            g.fillStyle = `rgba(${COL[side]},${(0.03 + 0.35 * t * t).toFixed(3)})`;
+            g.fillRect(xx, y((i + 1) * B), colW + 0.6, rowH + 0.4);
+          }
+        }
+      }
+      heatCache = { cv: off, t: c.t, lo, hi, w: heatW, h: H };
+    }
+    ctx.drawImage(heatCache.cv, -(now - heatCache.t) / 1000 * colW, 0, heatW, H);
+  }
+
+  // candles built from the 1-second mid samples
+  const P = long ? RANGE_GRAN[S.range] * 1000 : S.candle * 1000, candles = long ? lc : new Map();
+  if (!long) for (const col of cols) {
+    if (col.t < tFrom) continue;
+    const k = Math.floor(col.t / P);
+    const cd = candles.get(k);
+    if (!cd) candles.set(k, { o: col.mid, h: col.mid, l: col.mid, c: col.mid });
+    else { cd.h = Math.max(cd.h, col.mid); cd.l = Math.min(cd.l, col.mid); cd.c = col.mid; }
+  }
+  const cw = Math.max(1, P / 1000 * colW * 0.68);
+  for (const [k, cd] of candles) {
+    const xc = x(k * P + P / 2);
+    const up = cd.c >= cd.o;
+    ctx.strokeStyle = ctx.fillStyle = `rgb(${up ? COL.bid : COL.ask})`;
+    ctx.beginPath(); ctx.moveTo(Math.round(xc) + 0.5, y(cd.h)); ctx.lineTo(Math.round(xc) + 0.5, y(cd.l)); ctx.stroke();
+    const top = y(Math.max(cd.o, cd.c)), bot = y(Math.min(cd.o, cd.c));
+    ctx.fillRect(xc - cw / 2, top, cw, Math.max(1, bot - top));
+  }
+
+  // wall ribbons, with an animation for how each one began and ended
+  const thick = q => Math.min(16, 2 + 4 * Math.sqrt(q / thr));
+  const ease = t => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
+  const anim = !reduceMotion;
+  const labels = [];
+  // Only the 4 biggest live walls per side get full color and a label; the rest stay faint.
+  for (const side of ["bid", "ask"]) {
+    const live = ribbons.filter(r => !r.end && r.side === side && r.pts.length && r.price >= lo && r.price <= hi);
+    live.sort((a, b) => b.pts[b.pts.length - 1][1] - a.pts[a.pts.length - 1][1]);
+    live.forEach((r, n) => { r.top = n < 4; if (r.top) r.everTop = true; });
+  }
+  for (const r of ribbons) {
+    const yc = y(r.price + B / 2);
+    if (yc < pt - 20 || yc > pt + ph + 20) continue;
+    const alive = !r.end, rgb = COL[r.side];
+    if (!alive && !r.everTop) continue;   // minor walls that ended leave no trace
+    const life = (r.end || now) - r.first;
+    if (long && life < (S.range >= 14400 ? 300000 : 60000)) continue;   // on long ranges only walls that lasted matter
+    // an ending is only marked for walls that were around long enough to matter
+    const markEnd = r.end && r.how !== "lost" && (life >= 30000 || (r.how === "spoof" && life >= 10000));
+    const lastQ = r.pts.length ? r.pts[r.pts.length - 1][1] : thr;
+    const grow = anim ? ease((now - r.born) / 450) : 1;
+    const pts = r.pts.filter(p => p[0] >= tFrom);
+    if (pts.length) {
+      const seg = pts.map((p, n) => [x(p[0]) - colW, n + 1 < pts.length ? x(pts[n + 1][0]) - colW : x(p[0]), thick(p[1]) / 2 * grow]);
+      if (r.how === "eaten") {
+        // the last stretch tapers into the dot, as if bitten off from the price side
+        const xe = seg[seg.length - 1][1], L = 40 * (anim ? ease((now - r.end) / 650) : 1);
+        for (const s of seg) if (L > 0 && s[1] > xe - L) s[2] *= Math.max(0.12, (xe - s[1]) / L);
+      }
+      ctx.fillStyle = `rgba(${rgb},${alive ? (r.top ? 0.9 : 0.16) : 0.4})`;
+      ctx.beginPath();
+      seg.forEach(([a, b, h], n) => { n ? ctx.lineTo(a, yc - h) : ctx.moveTo(a, yc - h); ctx.lineTo(b, yc - h); });
+      for (let n = seg.length - 1; n >= 0; n--) { const [a, b, h] = seg[n]; ctx.lineTo(b, yc + h); ctx.lineTo(a, yc + h); }
+      ctx.closePath(); ctx.fill();
+    }
+
+    // refill: a light ripple runs outward along a top wall (the count lives in its label)
+    if (alive && r.top && anim) for (const [t, what] of r.events) {
+      const age = now - t;
+      if (what !== "refill" || age >= 1400) continue;
+      const xr = x(t), k = ease(age / 1400), h = thick(lastQ) / 2 + 2;
+      ctx.fillStyle = `rgba(255,243,220,${(0.6 * (1 - k)).toFixed(3)})`;
+      ctx.fillRect(xr - 70 * k - 5, yc - h, 10, h * 2);
+      ctx.fillRect(Math.min(x(now) - 10, xr + 70 * k - 5), yc - h, 10, h * 2);
+    }
+
+    if (markEnd) {
+      const xe = x(r.end), age = now - r.end;
+      if (r.how === "eaten") {
+        if (r.end >= tFrom) {
+          // fragments get pulled into the price, then the dot settles
+          if (anim && age < 950 && r.endMid != null) {
+            const ty = y(r.endMid), h = thick(lastQ) / 2;
+            for (let k = 0; k < 12; k++) {
+              const j = ((k * 73 + Math.round(r.price * 7)) % 100) / 100;
+              const p = ease(age / 950 * (0.65 + 0.35 * j));
+              const sx = xe - 6 - k * 3.2, sy = yc + (j - 0.5) * 2 * h;
+              const fx = sx + (xe + 6 + j * 10 - sx) * p, fy = sy + (ty - sy) * p;
+              ctx.fillStyle = `rgba(${rgb},${(1 - p).toFixed(3)})`;
+              const sz = 3.2 * (1 - p) + 1;
+              ctx.fillRect(fx - sz / 2, fy - sz / 2, sz, sz);
+            }
+          }
+          const rad = 5 * (anim ? 1 + 0.9 * (1 - ease(age / 360)) : 1);
+          ctx.fillStyle = `rgb(${rgb})`; ctx.strokeStyle = COL.bg; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(xe, yc, rad, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.lineWidth = 1;
+        }
+      } else {
+        // pulled: a dashed ghost of the order lingers for 30s; a spoof ghost flickers red first
+        const spoof = r.how === "spoof", colr = spoof ? COL.crit : `rgb(${rgb})`;
+        if (age < 30000) {
+          let a = 0.7 * (1 - age / 30000);
+          if (anim && spoof && age < 1300) a *= Math.floor(age / 140) % 2 ? 0.15 : 1.25;
+          const h = thick(lastQ) / 2;
+          ctx.save();
+          ctx.globalAlpha = Math.min(1, a); ctx.strokeStyle = colr; ctx.setLineDash([4, 4]); ctx.lineWidth = 1.25;
+          ctx.strokeRect(xe, yc - h, Math.max(0, x(now) - xe), h * 2);
+          ctx.restore();
+        }
+        if (r.end >= tFrom) {
+          const s = 5 * (anim ? 1 + 0.8 * (1 - ease(age / 320)) : 1);
+          ctx.strokeStyle = colr; ctx.lineWidth = spoof ? 2.5 : 2;
+          ctx.beginPath(); ctx.moveTo(xe - s, yc - s); ctx.lineTo(xe + s, yc + s); ctx.moveTo(xe + s, yc - s); ctx.lineTo(xe - s, yc + s); ctx.stroke();
+          ctx.lineWidth = 1;
+        }
+      }
+    }
+    if (alive && r.top) labels.push({ r, yc, q: lastQ });
+  }
+
+  // trade bubbles: aggressive buys (green) and sells (red), sized by dollars traded
+  const minUsd = bubbleMin(c.mid);
+  for (const b of bubbles) {
+    if (long || b.t < tFrom || b.notional < minUsd) continue;
+    const xb = x(b.t + 500), yb = y(b.notional / b.qty);
+    if (yb < pt - 20 || yb > pt + ph + 20) continue;
+    const target = Math.min(18, 3.5 + 3.5 * Math.sqrt(b.notional / minUsd - 1));
+    b.r = anim ? (b.r == null ? 0 : b.r + (target - b.r) * 0.22) : target;
+    const rgb = b.side === "buy" ? COL.bid : COL.ask;
+    let sx = 1, sy = 1;
+    const hitAge = b.hitAt ? now - b.hitAt : Infinity;
+    if (anim && hitAge < 520) { const s = Math.sin(Math.PI * hitAge / 520); sx = 1 + 0.45 * s; sy = 1 - 0.35 * s; }
+    ctx.fillStyle = `rgba(${rgb},.16)`;
+    ctx.strokeStyle = b.hit ? "rgba(255,243,220,.9)" : `rgba(${rgb},.9)`;
+    ctx.lineWidth = b.hit ? 1.75 : 1.25;
+    ctx.beginPath(); ctx.ellipse(xb, yb, Math.max(0.5, b.r * sx), Math.max(0.5, b.r * sy), 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    if (b.hit && anim && hitAge < 850) {
+      // impact ring in the wall's color: the wall absorbed this trade
+      const k = ease(hitAge / 850);
+      ctx.strokeStyle = `rgba(${COL[b.hit.side]},${(0.85 * (1 - k)).toFixed(3)})`; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(xb, yb, b.r + 4 + 18 * k, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.lineWidth = 1;
+  }
+
+  // current price line
+  ctx.strokeStyle = COL.fg; ctx.setLineDash([2, 4]); ctx.globalAlpha = 0.6;
+  ctx.beginPath(); ctx.moveTo(0, y(c.mid)); ctx.lineTo(heatW, y(c.mid)); ctx.stroke();
+  ctx.setLineDash([]); ctx.globalAlpha = 1;
+
+  // wall labels in the gutter right of "now", nudged apart so they never overlap
+  ctx.font = `500 11px ${css("--num")}`; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+  const xNow = x(now), short = ms => { const m = Math.floor(ms / 60000); return m < 1 ? Math.round(ms / 1000) + "s" : m < 60 ? m + "m" : Math.floor(m / 60) + "h" + String(m % 60).padStart(2, "0"); };
+  labels.sort((a, b) => a.yc - b.yc);
+  let prevY = -99;
+  for (const L of labels) {
+    const ly = Math.max(L.yc, prevY + 15);
+    if (ly > pt + ph - 6) break;
+    prevY = ly;
+    const ref = L.r.refills >= 2 ? ` ↻${L.r.refills}` : "";
+    const text = PADR >= 100 ? `${fmtUsd(L.q * L.r.price)} · ${short(now - L.r.first)}${ref}` : fmtUsd(L.q * L.r.price);
+    const col = `rgb(${COL[L.r.side]})`;
+    ctx.strokeStyle = col; ctx.globalAlpha = 0.5;
+    ctx.beginPath(); ctx.moveTo(xNow + 1, L.yc); ctx.lineTo(xNow + 6, ly); ctx.stroke(); ctx.globalAlpha = 1;
+    ctx.fillStyle = col; ctx.fillText(text, xNow + 8, ly);
+  }
+  ctx.restore();
+
+  // price axis
+  ctx.font = `11px ${css("--num")}`; ctx.textBaseline = "middle"; ctx.textAlign = "left"; ctx.fillStyle = COL.muted;
+  for (let p = Math.ceil(lo / step) * step; p <= hi; p += step) ctx.fillText(fmtPx(p), heatW + 6, Math.round(y(p)));
+  const my = y(c.mid);
+  if (my > pt && my < pt + ph) {
+    ctx.fillStyle = COL.fg; ctx.fillRect(heatW + 1, my - 9, AX - 2, 18);
+    ctx.fillStyle = COL.bg; ctx.font = `500 11px ${css("--num")}`;
+    ctx.fillText(fmtPx(c.mid), heatW + 5, my);
+  }
+
+  // ladder (current book), unchanged until step 2
+  const lx = heatW + AX;
+  let maxQ = 0;
+  for (const side of ["bid", "ask"]) for (const [i, q] of c[side]) if (i >= iLo && i <= iHi && q > maxQ) maxQ = q;
+  maxQ = Math.max(maxQ, thr);
+  for (const side of ["bid", "ask"]) {
+    for (const [i, q] of c[side]) {
+      if (i < iLo || i > iHi) continue;
+      ctx.fillStyle = `rgba(${COL[side]},${q >= thr ? 1 : 0.55})`;
+      ctx.fillRect(lx + 4, y((i + 1) * B), q / maxQ * (LAD - 8), Math.max(1, rowH - 0.5));
+    }
+  }
+  const tx = lx + 4 + thr / maxQ * (LAD - 8);
+  ctx.strokeStyle = "rgba(255,243,220,.45)"; ctx.setLineDash([3, 3]);
+  ctx.beginPath(); ctx.moveTo(tx + 0.5, pt); ctx.lineTo(tx + 0.5, pt + ph); ctx.stroke(); ctx.setLineDash([]);
+
+  // state strip: one row under the chart, colored by what the trades say
+  const sy = pt + ph + 6, sh = 9;
+  ctx.fillStyle = "rgba(130,145,170,.08)"; ctx.fillRect(0, sy, heatW, sh);
+  const stripSrc = long ? longCols : cols, cellW = long ? LONG_STEP / 1000 * colW : colW;
+  for (const col of stripSrc) {
+    if (col.t < tFrom - (long ? LONG_STEP : 0) || !col.sk) continue;
+    const tone = TONE[col.sk];
+    if (!tone) continue;
+    const rgb = tone === "bull" ? COL.bid : COL.ask, a = [0.35, 0.35, 0.35, 0.65, 0.95, 0.95, 0.95][Math.min(6, col.ss || 1)];
+    const xx = long ? x(col.t) : x(col.t) - colW, colW_ = cellW;
+    ctx.fillStyle = `rgba(${rgb},${a})`;
+    if (col.sk === "sellAbs" || col.sk === "buyAbs") {
+      ctx.fillRect(xx, sy, colW_ + 0.6, 2.5); ctx.fillRect(xx, sy + sh - 2.5, colW_ + 0.6, 2.5);
+      ctx.fillStyle = `rgba(${rgb},${a * 0.25})`; ctx.fillRect(xx, sy + 2.5, colW_ + 0.6, sh - 5);
+    } else ctx.fillRect(xx, sy, colW_ + 0.6, sh);
+  }
+  // lead strip: who drove the 5-minute move, spot (accent) or perps (amber)
+  const ly = sy + sh + 4, lh = 7;
+  ctx.fillStyle = "rgba(130,145,170,.08)"; ctx.fillRect(0, ly, heatW, lh);
+  const leadRgb = { spot: hexRgb(COL.accent), perp: hexRgb(COL.warn), both: hexRgb(COL.muted) };
+  for (const col of stripSrc) {
+    if (col.t < tFrom - (long ? LONG_STEP : 0) || !leadRgb[col.lk]) continue;
+    ctx.fillStyle = `rgba(${leadRgb[col.lk]},${col.lk === "both" ? 0.45 : 0.9})`;
+    ctx.fillRect(long ? x(col.t) : x(col.t) - colW, ly, cellW + 0.6, lh);
+  }
+  // diamond where each absorption call started, at its price level
+  ctx.save(); ctx.beginPath(); ctx.rect(0, pt, heatW, ph); ctx.clip();
+  for (const h of stateHistory) {
+    if (h.t < tFrom || h.level == null || (h.kind !== "sellAbs" && h.kind !== "buyAbs")) continue;
+    const xx = x(h.t), yy = y(h.level + B / 2);
+    ctx.fillStyle = `rgb(${h.kind === "sellAbs" ? COL.bid : COL.ask})`; ctx.strokeStyle = COL.bg; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(xx, yy - 6); ctx.lineTo(xx + 6, yy); ctx.lineTo(xx, yy + 6); ctx.lineTo(xx - 6, yy); ctx.closePath(); ctx.fill(); ctx.stroke();
+  }
+  ctx.restore(); ctx.lineWidth = 1;
+
+  // dividers and time axis
+  ctx.strokeStyle = COL.line;
+  ctx.beginPath(); ctx.moveTo(heatW + 0.5, pt); ctx.lineTo(heatW + 0.5, pt + ph);
+  ctx.moveTo(lx + 0.5, pt); ctx.lineTo(lx + 0.5, pt + ph); ctx.stroke();
+  ctx.fillStyle = COL.muted; ctx.font = `11px ${css("--num")}`; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+  if (!long) {
+    const every = heatW < 420 ? 5 : heatW < 800 ? 2 : 1;
+    for (let m = 0; m * 60 <= N; m += every) {
+      const xx = heatW - PADR - m * 60 * colW;
+      ctx.fillText(m === 0 ? "now" : `-${m}m`, Math.min(heatW - 14, Math.max(14, xx)), H - 6);
+    }
+  } else {
+    // clock times on long ranges, in this computer's time zone
+    const stepMs = { 3600: 600, 14400: 1800, 86400: 10800 }[S.range] * 1000 * (heatW < 420 ? 2 : 1);
+    const xNowA = x(now);
+    for (let t = Math.ceil((now - N * 1000) / stepMs) * stepMs; t < now; t += stepMs) {
+      const xx = x(t);
+      if (xx < 22 || xNowA - xx < 44) continue;
+      ctx.fillText(new Date(t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }), xx, H - 6);
+    }
+    ctx.fillText("now", Math.min(heatW - 14, xNowA), H - 6);
+    if (longCols.length && longCols[0].t > tFrom) {
+      ctx.textAlign = "left"; ctx.font = `11px ${css("--ui")}`;
+      ctx.fillText(`Walls and strips since ${new Date(longCols[0].t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}, when this page opened`, 8, pt + 14);
+      ctx.font = `11px ${css("--num")}`;
+    }
+  }
+  ctx.textAlign = "left";
+  ctx.fillText("book", lx + 6, H - 6);
+}
+
+/* hover readout: a trade bubble or wall under the cursor wins, otherwise the price at that moment */
+function bubbleAt(mx, my) {
+  if (!geo) return null;
+  const minUsd = bubbleMin(cols[cols.length - 1].mid);
+  let best = null, bestD = Infinity;
+  for (const b of bubbles) {
+    if (b.notional < minUsd || b.r == null) continue;
+    const dx = geo.x(b.t + 500) - mx, dy = geo.y(b.notional / b.qty) - my, d = Math.hypot(dx, dy);
+    if (d <= b.r + 3 && d < bestD) { bestD = d; best = b; }
+  }
+  return best;
+}
+function ribbonAt(mx, my) {
+  if (!geo) return null;
+  const t = geo.now - (geo.heatW - geo.PADR - mx) / geo.colW * 1000;
+  let best = null, bestD = 9;
+  for (const r of ribbons) {
+    if (t < r.first - 1500 || (r.end && t > r.end + 1500)) continue;
+    const d = Math.abs(geo.y(r.price + geo.B / 2) - my);
+    if (d < bestD) { bestD = d; best = r; }
+  }
+  return best;
+}
+cv.addEventListener("mousemove", ev => {
+  const tip = $("#tip");
+  if (!geo || !cols.length) { tip.hidden = true; return; }
+  const r = cv.getBoundingClientRect(), mx = ev.clientX - r.left, my = ev.clientY - r.top;
+  if (my >= geo.pt + geo.ph + 18 && my < geo.pt + geo.ph + 31 && mx < geo.heatW) {
+    // hovering the lead strip
+    const t = geo.now - (geo.heatW - geo.PADR - mx) / geo.colW * 1000;
+    const col = stripColAt(t) || {};
+    const names = { spot: "Spot-led move", perp: "Perp-led move", both: "Spot and perps both pushing", flat: "No clear move", unclear: "Mixed flow", warming: "Warming up", noperp: "No perp data" };
+    tip.textContent = `${names[col.lk] || "–"}  ·  ${col.t ? fmtDur(geo.now - col.t) + " ago" : "before this page opened"}`;
+    tip.hidden = false; tip.style.left = Math.min(mx + 18, r.width - tip.offsetWidth - 4) + "px"; tip.style.top = (my - 30) + "px";
+    return;
+  }
+  if (my > geo.pt + geo.ph + 2 && my < geo.pt + geo.ph + 18 && mx < geo.heatW) {
+    // hovering the state strip
+    const t = geo.now - (geo.heatW - geo.PADR - mx) / geo.colW * 1000;
+    const col = stripColAt(t) || {};
+    const names = { warming: "Warming up", quiet: "Quiet", balanced: "No clear side", sellAbs: "Sellers being absorbed", buyAbs: "Buyers being absorbed", buyCtl: "Buyers in control", sellCtl: "Sellers in control" };
+    tip.textContent = `${names[col.sk] || "–"}${col.ss ? " · " + STRENGTH[Math.min(6, col.ss)] : ""}  ·  ${col.t ? fmtDur(geo.now - col.t) + " ago" : "before this page opened"}`;
+    tip.hidden = false; tip.style.left = Math.min(mx + 18, r.width - tip.offsetWidth - 4) + "px"; tip.style.top = (my - 30) + "px";
+    return;
+  }
+  if (my < geo.pt || my > geo.pt + geo.ph || mx > geo.heatW + geo.AX + geo.LAD) { tip.hidden = true; return; }
+  const lines = [];
+  const bb = mx < geo.heatW ? bubbleAt(mx, my) : null;
+  const rb = !bb && mx < geo.heatW ? ribbonAt(mx, my) : null;
+  if (bb) {
+    lines.push(`${bb.side === "buy" ? "Buyers lifted" : "Sellers hit"} ${fmtUsd(bb.notional)} at ${fmtPx(bb.notional / bb.qty)}`);
+    lines.push(`${fmtQty(bb.qty)} ${S.sym} · ${fmtDur(geo.now - bb.t)} ago`);
+    if (bb.hit) lines.push(`absorbed by the ${bb.hit.side === "bid" ? "buy" : "sell"} wall`);
+  } else if (rb) {
+    const last = rb.pts.length ? rb.pts[rb.pts.length - 1][1] : 0;
+    const peak = rb.pts.reduce((m, p) => Math.max(m, p[1]), 0);
+    const how = { eaten: "eaten by price", spoof: "pulled as price neared", pulled: "pulled", lost: "out of view" }[rb.how];
+    lines.push(`${rb.side === "bid" ? "Buy" : "Sell"} wall ${fmtPx(rb.price)}`);
+    lines.push(rb.end ? `peak ${fmtUsd(peak * rb.price)} · ${how} after ${fmtDur(rb.end - rb.first)}`
+                      : `${fmtUsd(last * rb.price)} now · peak ${fmtUsd(peak * rb.price)} · held ${fmtDur(geo.now - rb.first)}`);
+    const refills = rb.events.filter(e => e[1] === "refill").length;
+    if (refills) lines.push(`refilled ${refills}×`);
+    if (rb.absorbed) lines.push(`absorbed ${fmtUsd(rb.absorbed)} of trades`);
+  } else {
+    const price = geo.hi - (my - geo.pt) / geo.ph * (geo.hi - geo.lo);
+    const i = Math.floor(price / geo.B + 1e-9);
+    let k = cols.length - 1;
+    if (mx < geo.heatW) {
+      const t = geo.now - (geo.heatW - geo.PADR - mx) / geo.colW * 1000;
+      while (k > 0 && cols[k].t > t) k--;
+    }
+    const tH = geo.now - (geo.heatW - geo.PADR - mx) / geo.colW * 1000;
+    if (geo.long && mx < geo.heatW && cols.length && tH < cols[0].t) {
+      const lc = stripColAt(tH);
+      lines.push(`${fmtPx(price)}  ·  ${fmtDur(geo.now - tH)} ago`);
+      if (lc && lc.t <= tH + LONG_STEP) lines.push(`price then ${fmtPx(lc.c)}`);
+      else lines.push("before this page opened (candles only)");
+    } else {
+    const col = cols[k];
+    const bq = col.bid.get(i) || 0, aq = col.ask.get(i) || 0;
+    const ago = geo.now - col.t;
+    lines.push(`${fmtPx(price)}  ·  ${ago >= 1000 ? fmtDur(ago) + " ago" : "now"}`);
+    lines.push(`mid then ${fmtPx(col.mid)}`);
+    if (bq) lines.push(`bids here ${fmtQty(bq)} ${S.sym}`);
+    if (aq) lines.push(`asks here ${fmtQty(aq)} ${S.sym}`);
+    }
+  }
+  tip.textContent = "";
+  lines.forEach((l, n) => { if (n) tip.append(document.createElement("br")); tip.append(l); });
+  tip.hidden = false;
+  const tw = tip.offsetWidth;
+  tip.style.left = Math.min(mx + 18, r.width - tw - 4) + "px";
+  tip.style.top = (my + 12) + "px";
+});
+cv.addEventListener("mouseleave", () => { $("#tip").hidden = true; });
+
+/* ---------- controls ---------- */
+function syncSymUI() {
+  document.querySelectorAll("#symSeg button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.sym === S.sym)));
+  $("#e-coin").textContent = S.sym;
+  document.querySelectorAll(".symlbl").forEach(e => e.textContent = S.sym);
+  $("#bucketlbl").textContent = "$" + sym.bucket;
+  $("#f-wall").value = S.wall[S.sym];
+  $("#f-view").value = S.viewBy[S.sym] ?? 0.8;
+  document.querySelectorAll(".bandlbl").forEach(e => e.textContent = `±${S.band}%`);
+  $("#imblbl").textContent = `±${S.imbBand}%`;
+}
+function switchSymbol(k) {
+  if (!SYMBOLS[k]) return;
+  S.sym = k; sym = SYMBOLS[k]; save();
+  medB = 0; cols = []; ribbons = []; bubbles = []; bubbleCut = 0; minuteBars = []; lastMinute = null; mstate = null; mlong = null; cand = null; stateHistory = []; shortHits = []; tradeKeys.clear(); heatCache = null; prevLive = -1; view.center = null; lastStats = null; cooldown.clear(); autoThr = null; resetLead(); resetOI(); longCols = []; histCandles = null; loadHistCandles(); resetHorizon(); if (HZ[S.horizon]) { loadHzCandles(S.horizon); preloadKraken(); }
+  $("#e-price").textContent = "–"; $("#e-sentence").textContent = "Reading the order books…";
+  $("#e-stitle").textContent = "Reading the order books…"; $("#e-state").dataset.tone = "neutral"; $("#e-ladder").textContent = "";
+  resetAnalysis();
+  ["#s-mid", "#s-spread", "#s-bids", "#s-asks", "#s-imb", "#s-walls", "#s-lead", "#s-oi"].forEach(id => $(id).textContent = "–");
+  syncSymUI();
+  startFeeds();
+  dayRange = null; loadDayRange();
+  draw();
+}
+document.querySelectorAll("#symSeg button").forEach(b => b.addEventListener("click", () => { if (b.dataset.sym !== S.sym) switchSymbol(b.dataset.sym); }));
+
+for (const k of Object.keys(venues)) {
+  $("#v-" + k).addEventListener("click", () => {
+    const on = !S.venues[k];
+    if (!on && Object.values(S.venues).filter(Boolean).length === 1) return; // keep at least one
+    S.venues[k] = on; save();
+    if (on) { venues[k].retry = 0; connect(k); } else disconnect(k);
+    setStatus(k, venues[k].status);
+  });
+}
+
+$("#soundBtn").addEventListener("click", async e => {
+  const b = e.currentTarget;
+  try {
+    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === "running") { await actx.suspend(); }
+    else { await actx.resume(); beep("info"); }
+  } catch (err) {}
+  const on = actx && actx.state === "running";
+  b.setAttribute("aria-pressed", String(on)); b.textContent = on ? "Sound on" : "Sound off";
+});
+
+function syncNotifyBtn() {
+  const b = $("#notifyBtn");
+  const granted = "Notification" in window && Notification.permission === "granted";
+  const on = S.notify && granted;
+  b.setAttribute("aria-pressed", String(on));
+  b.textContent = !("Notification" in window) ? "Desktop alerts unavailable"
+    : Notification.permission === "denied" ? "Desktop alerts blocked" : on ? "Desktop alerts on" : "Desktop alerts off";
+}
+$("#notifyBtn").addEventListener("click", async () => {
+  if (!("Notification" in window)) return;
+  if (Notification.permission !== "granted") {
+    try { await Notification.requestPermission(); } catch (e) {}
+    S.notify = Notification.permission === "granted";
+  } else S.notify = !S.notify;
+  save(); syncNotifyBtn();
+});
+
+$("#rulesBtn").addEventListener("click", e => {
+  const panel = $("#rules"), open = panel.hidden;
+  panel.hidden = !open;
+  e.currentTarget.setAttribute("aria-expanded", String(open));
+});
+
+function syncChartTools() {
+  $("#legend").hidden = !S.showKey;
+  $("#keyBtn").setAttribute("aria-expanded", String(!!S.showKey));
+  document.querySelectorAll("#candleSeg button").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.c === S.candle)));
+  $("#f-heat").checked = S.heatLayer;
+  const long = !!RANGE_GRAN[S.range];
+  document.querySelectorAll("#rangeSeg button").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.r === (long ? S.range : 0))));
+  $("#candleLbl").hidden = $("#candleSeg").hidden = long;
+  $("#heatLbl").hidden = long;
+  $("#candleAuto").hidden = !long;
+  if (long) $("#candleAuto").textContent = `${RANGE_GRAN[S.range] / 60}m candles`;
+}
+document.querySelectorAll("#candleSeg button").forEach(b => b.addEventListener("click", () => { S.candle = +b.dataset.c; save(); syncChartTools(); draw(); }));
+document.querySelectorAll("#rangeSeg button").forEach(b => b.addEventListener("click", () => {
+  S.range = +b.dataset.r; save(); histCandles = null; loadHistCandles(); syncChartTools(); draw();
+}));
+$("#keyBtn").addEventListener("click", () => { S.showKey = !S.showKey; save(); syncChartTools(); });
+$("#f-heat").addEventListener("change", e => { S.heatLayer = e.target.checked; save(); draw(); });
+$("#e-sdetbtn").addEventListener("click", () => { S.showDetails = !S.showDetails; save(); renderState(); });
+$("#clearBtn").addEventListener("click", () => { alerts = []; renderFeed(); draw(); });
+$("#testBtn").addEventListener("click", () => {
+  const a = { id: ++aid, t: Date.now(), type: "appear", sev: "warn", sym: S.sym,
+    title: "Test alert", detail: "Wallwatch is connected and can reach this chat." };
+  telegram(a, true); beep("warn");
+});
+
+const num = (id, fn) => $(id).addEventListener("change", e => { const v = parseFloat(e.target.value); if (isFinite(v) && v > 0) { fn(v); save(); syncSymUI(); draw(); } });
+num("#f-wall", v => { S.wall[S.sym] = v; });
+$("#f-auto").addEventListener("change", e => { S.autoWall = e.target.checked; $("#f-wall").disabled = S.autoWall; save(); draw(); });
+num("#f-band", v => { S.band = Math.min(3, v); depth.bid = []; depth.ask = []; depth.base = { bid: null, ask: null }; });
+num("#f-spoof", v => { S.spoofAge = v; });
+num("#f-defend", v => { S.defendMin = v; });
+num("#f-imbband", v => { S.imbBand = Math.min(3, v); });
+num("#f-imb", v => { S.imbThresh = Math.min(0.95, v); });
+num("#f-drain", v => { S.drainPct = Math.min(90, v); });
+num("#f-view", v => { S.viewBy[S.sym] = Math.min(3, v); });
+$("#f-window").addEventListener("change", e => { S.window = +e.target.value; save(); draw(); });
+$("#f-tgtoken").addEventListener("change", e => { S.tgToken = e.target.value.trim(); save(); });
+$("#f-tgchat").addEventListener("change", e => { S.tgChat = e.target.value.trim(); save(); });
+$("#f-tgmin").addEventListener("change", e => { S.tgMin = e.target.value; save(); });
+$("#f-tgon").addEventListener("change", e => { S.tgOn = e.target.checked; save(); });
+
+function buildToggles() {
+  const box = $("#typeToggles");
+  for (const [k, label] of Object.entries(TYPES)) {
+    const l = document.createElement("label");
+    const i = document.createElement("input");
+    i.type = "checkbox"; i.id = "t-" + k; i.checked = !!S.types[k];
+    i.addEventListener("change", () => { S.types[k] = i.checked; save(); });
+    l.append(i, label);
+    box.append(l);
+  }
+}
+
+function fillForm() {
+  $("#f-band").value = S.band; $("#f-spoof").value = S.spoofAge; $("#f-defend").value = S.defendMin;
+  $("#f-imbband").value = S.imbBand; $("#f-imb").value = S.imbThresh; $("#f-drain").value = S.drainPct;
+  $("#f-view").value = S.viewBy[S.sym] ?? 0.8; $("#f-window").value = String(S.window);
+  $("#f-auto").checked = S.autoWall; $("#f-wall").disabled = S.autoWall;
+  $("#f-tgtoken").value = S.tgToken; $("#f-tgchat").value = S.tgChat; $("#f-tgmin").value = S.tgMin; $("#f-tgon").checked = S.tgOn;
+}
+
+function applyMode() {
+  const pro = S.mode === "pro";
+  document.documentElement.classList.toggle("pro", pro);
+  document.querySelectorAll(".pro-only").forEach(e => { e.hidden = !pro; });
+  document.querySelectorAll(".easy-only").forEach(e => { e.hidden = pro; });
+  if (!pro) { $("#rules").hidden = true; $("#rulesBtn").setAttribute("aria-expanded", "false"); }
+  const b = $("#modeBtn");
+  b.textContent = pro ? "Simple view" : "Pro view";
+  b.setAttribute("aria-pressed", String(pro));
+  readColors();
+  renderFeed();
+  if (pro) resize();
+}
+$("#modeBtn").addEventListener("click", () => { S.mode = S.mode === "pro" ? "easy" : "pro"; save(); applyMode(); });
+matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => { readColors(); draw(); });
+
+/* ---------- boot ---------- */
+applyMode();
+syncHorizonUI();
+syncChartTools();
+readColors();
+buildToggles();
+fillForm();
+syncSymUI();
+syncNotifyBtn();
+renderFeed();
+new ResizeObserver(resize).observe(cv);
+startFeeds();
+connectCoinWatch();
+loadDayRange();
+setInterval(loadDayRange, 5 * 60000);
+loadHistCandles();
+setInterval(loadHistCandles, 60000);
+setInterval(tick, 1000);
+if (!reduceMotion) requestAnimationFrame(frame);
+</script>
+</body>
+</html>
